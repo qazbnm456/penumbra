@@ -1,6 +1,6 @@
 # Invariant 11: History is context, not a source
 
-**`history` (earlier turns) is context only, never a source of facts or citations.**
+**`conversation_history` (earlier turns) is context only, never a source of facts or citations.**
 
 `AnswerQuestion.instructions` says so, and `citations.py` never trusts a citation because a similar one appeared earlier: every citation is verified again against the current `sources` blob. A past answer that was wrong, or a source that has since been removed, must not be inherited by a new answer.
 

@@ -79,7 +79,7 @@ def test_answer_question_offline_forward_pass():
         task.arun(
             output_language="English",
             sources="[[SRC:s1|page:1]]\nApples are red or green.",
-            history="(no prior turns in this conversation)",
+            conversation_history="(no prior turns in this conversation)",
             question="What color are apples?",
         )
     )

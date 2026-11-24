@@ -2,7 +2,7 @@
 
 Penumbra builds on [`rlm-harness`](https://github.com/qazbnm456/rlm-harness). It is a personal knowledge hub whose main surface is a desktop app: you throw anything into the Horizon (text, web pages, PDFs including scanned ones, YouTube captions), see how it connects on a star map and in per-orbit knowledge graphs, ask questions grounded in it with citations you can verify, and take a distilled artifact away. `penumbra serve` and the CLI remain for source installs. See `README.md` for the overview.
 
-`rlm-harness` is pinned to an exact PyPI version in `pyproject.toml` (1.25.0), and `uv.lock` carries it to `uv run`, CI, the Docker image and the desktop runtime alike. A kit change this project needs lands and is released in the kit first, then the pin moves. To develop against a local checkout, install it editable over the top:
+`rlm-harness` is pinned to an exact PyPI version in `pyproject.toml` (2.0.0), and `uv.lock` carries it to `uv run`, CI, the Docker image and the desktop runtime alike. A kit change this project needs lands and is released in the kit first, then the pin moves. To develop against a local checkout, install it editable over the top:
 
 ```
 uv pip install -e ../rlm-harness
@@ -89,7 +89,7 @@ This index does not grow. An entry that has gained a second paragraph has taken 
 
 10. **An orbit id is sanitised (`orbit.slug`) before it becomes a filename, and an id the whitelist empties falls back to a content hash instead of being rejected.** An unsanitised id becomes a traversal segment, and the `orbit-<sha256>` fallback is what lets an orbit named in Chinese exist at all. ([why](docs/invariants/10-orbit-ids-are-sanitized-filenames.md))
 
-11. **`history` (earlier turns) is context only, never a source of facts or citations.** A past answer that was wrong, or a source removed since, must not be inherited by a new answer. ([why](docs/invariants/11-history-is-context-not-a-source.md))
+11. **`conversation_history` (earlier turns) is context only, never a source of facts or citations.** A past answer that was wrong, or a source removed since, must not be inherited by a new answer. ([why](docs/invariants/11-history-is-context-not-a-source.md))
 
 12. **Extending an orbit with `--source` dedupes by origin and never reassigns an existing source's id.** A source already cited in a saved turn must never have its id repointed at different text. ([why](docs/invariants/12-source-ids-are-never-reassigned.md))
 

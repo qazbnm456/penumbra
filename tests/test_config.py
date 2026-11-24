@@ -459,13 +459,7 @@ def test_the_trace_reports_the_budget_the_run_actually_had():
     (None, None, "lm15"),
 ])
 def test_dspy_routes_each_model_shape_without_dropping_its_kwargs(monkeypatch, base_url, lm_kwargs, engine):
-    """Measured on dspy 3.4.1, which can send a call through its native lm15 engine instead of
-    litellm. A proxy (`PN_BASE_URL`) always goes through litellm: the kit pins
-    `custom_llm_provider`, a key the native engine does not take. A direct model goes native, unless
-    its kwargs carry something native cannot (here `extra_body`), in which case dspy selects litellm
-    BEFORE sending, with the body intact. So no `PN_*_LM_KWARGS` value is silently dropped. The
-    engines' send methods are replaced by a recorder, so nothing reaches the network.
-    """
+    """Preserve the proxy and the provider kwargs on the engine that can send them."""
     import json as _json
 
     import dspy
@@ -488,12 +482,12 @@ def test_dspy_routes_each_model_shape_without_dropping_its_kwargs(monkeypatch, b
 
     def recorder(name):
         def send(self, *args, **kwargs):
+            assert self.model_type == "chat"
             blob = _json.dumps([repr(args), {k: repr(v) for k, v in kwargs.items()}])
             raise Sent(name, "thinking_token_budget" in blob)
         return send
 
     monkeypatch.setattr(litellm_engine.LiteLLMEngine, "complete", recorder("litellm"))
-    monkeypatch.setattr(litellm_engine.LiteLLMEngine, "complete_legacy", recorder("litellm"))
     monkeypatch.setattr(lm15_engine.LM15Engine, "complete", recorder("lm15"))
     config_module.setup(PenumbraConfig.from_env())
     with pytest.raises(Exception) as raised:
@@ -531,8 +525,10 @@ def test_the_prompt_a_task_sends_offers_no_sandbox_sub_agents(monkeypatch):
     fields.update(interpreter="mock", max_iterations=1, disable_history=False)
     rt.configure(RLMConfig(**fields), main_lm=lm, sub_lm=lm)
     with contextlib.suppress(Exception):   # `mock` never SUBMITs; the first turn is all we read
-        asyncio.run(AnswerQuestion().arun(sources="[[SRC:1|p1]] text", source_index="1", history="",
-                                          question="q", output_language="English"))
+        asyncio.run(AnswerQuestion().arun(
+            sources="[[SRC:1|p1]] text", source_index="1", conversation_history="",
+            question="q", output_language="English",
+        ))
     sent = "".join(str(m.get("content", "")) for m in lm.history[0]["messages"])
     assert "Sub-agents (dspy)" not in sent and "import dspy" not in sent
 
@@ -544,12 +540,18 @@ def test_the_sub_agent_notice_is_quiet_and_every_other_warning_is_not(monkeypatc
 
     from penumbra import config as config_module
 
-    monkeypatch.setenv("PN_MAIN_MODEL", "openai/x")
-    config_module.setup(PenumbraConfig.from_env())
-    config_module.setup(PenumbraConfig.from_env())   # twice: one filter, not two
+    config = PenumbraConfig(main_model="openai/x")
+    config_module.setup(config)
+    config_module.setup(config)   # twice: one filter, not two
     rlm_log = logging.getLogger("dspy.predict.rlm")
     assert sum(isinstance(f, config_module._NoSubAgentNotice) for f in rlm_log.filters) == 1
-    with caplog.at_level(logging.WARNING, logger="dspy.predict.rlm"):
-        rlm_log.warning("RLM sub-agents are unavailable on %s: %s", "_NoSubAgentInterpreter", "off")
-        rlm_log.warning("something else went wrong")
+    # DSPy's logger hierarchy can stop propagation before pytest's root handler.
+    monkeypatch.setattr(rlm_log, "propagate", False)
+    rlm_log.addHandler(caplog.handler)
+    try:
+        with caplog.at_level(logging.WARNING, logger="dspy.predict.rlm"):
+            rlm_log.warning("RLM sub-agents are unavailable on %s: %s", "_NoSubAgentInterpreter", "off")
+            rlm_log.warning("something else went wrong")
+    finally:
+        rlm_log.removeHandler(caplog.handler)
     assert [r.getMessage() for r in caplog.records] == ["something else went wrong"]

@@ -1364,7 +1364,7 @@ def test_translate_trace_event_carries_a_headline_a_specific_and_a_fact():
 
     # The kit's bookkeeping events (trace/v2) carry no headline, so the UI keeps them off the line
     # instead of showing their internal names.
-    for quiet in ("api_rounds", "compiled_instructions"):
+    for quiet in ("api_rounds", "compiled_instructions", "rlm_setup", "extract"):
         event = api._translate_trace_event({"type": quiet, "step_id": 3, "payload": {"rounds": []}})
         assert (event["kind"], event["primary"]) == ("other", ""), quiet
 
@@ -3510,7 +3510,7 @@ def test_a_runs_inputs_reach_its_trace_but_the_corpus_never_does():
     meta = _input_meta(
         {
             "sources": blob,
-            "history": "a very long prior conversation " * 400,
+            "conversation_history": "a very long prior conversation " * 400,
             "question": "How do harnesses change bug hunting?",
             "output_language": "Traditional Chinese",
         }
@@ -3519,7 +3519,7 @@ def test_a_runs_inputs_reach_its_trace_but_the_corpus_never_does():
     assert meta["question"] == "How do harnesses change bug hunting?"
     assert meta["output_language"] == "Traditional Chinese"
     # The blob and the history are never carried, at any size.
-    assert "sources" not in meta and "history" not in meta
+    assert "sources" not in meta and "conversation_history" not in meta
     assert not any(isinstance(v, str) and "corpus " in v for v in meta.values())
 
     # A long free-text argument is prose, not a setting: it belongs in the run, not in the header.
@@ -4273,7 +4273,7 @@ def test_a_client_disconnect_during_the_spawn_does_not_reserve_the_run_id_foreve
     )
 
 
-def test_a_question_about_a_orbit_with_no_sources_is_refused(client):
+def test_a_question_about_a_orbit_with_no_sources_is_refused(client, monkeypatch):
     """**The one press in the product that spent money for nothing.**
 
     `PUT /title` refuses a source-less orbit (422) and so does `POST /overview`; `ask` did not,
@@ -4285,6 +4285,8 @@ def test_a_question_about_a_orbit_with_no_sources_is_refused(client):
     """
     from penumbra.orbit import mutate_orbit
 
+    _live_env(monkeypatch)
+    _mock_runner(monkeypatch, {"text": "Grounded answer.", "citations": []})
     mutate_orbit("bare", lambda orb: None, create=True)
     resp = client.post("/orbits/bare/ask", json={"question": "what does it say?"})
     assert resp.status_code == 422, resp.text
@@ -4292,7 +4294,7 @@ def test_a_question_about_a_orbit_with_no_sources_is_refused(client):
 
     # ...and the same orbit answers once it has one, so this is a guard and not a wall.
     client.post("/orbits/bare/sources", json={"sources": ["https://example.com/a"]})
-    assert client.post("/orbits/bare/ask", json={"question": "what?"}).status_code != 422
+    assert client.post("/orbits/bare/ask", json={"question": "what?"}).status_code == 200
 
 
 def test_a_misspelt_sources_field_is_refused_rather_than_silently_doing_nothing(client):

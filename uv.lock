@@ -358,11 +358,11 @@ wheels = [
 
 [[package]]
 name = "certifi"
-version = "2026.7.22"
+version = "2026.11.20"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/a3/c2/24167ea9858356b47a87a50d39908bfdb72ceeefe0041586e704e5376b3a/certifi-2026.7.22.tar.gz", hash = "sha256:741e2c3b351ddf169a738da9f2c048608ff7f2c5cc02f1ebc6b118bb090d5d55", size = 138112, upload-time = "2026-07-22T03:35:12.644Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/51/33/4cd27639502f010084bcef7a2036391dd637439901341ce1a530f36f6e51/certifi-2026.11.20.tar.gz", hash = "sha256:af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e", size = 128901, upload-time = "2026-11-20T23:37:49.522Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0b/a7/71ac2cff56fec219ed242bb11b8efb69fcc4bec75db06fb7bfe35de520e6/certifi-2026.7.22-py3-none-any.whl", hash = "sha256:62f22742b58a1a33014a2b6b706588a8d7e2a88ae7bd1a6ebe8c992928483775", size = 136983, upload-time = "2026-07-22T03:35:11.276Z" },
+    { url = "https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl", hash = "sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f", size = 127913, upload-time = "2026-11-20T23:37:48.117Z" },
 ]
 
 [[package]]
@@ -879,29 +879,33 @@ wheels = [
 
 [[package]]
 name = "dspy"
-version = "3.4.1"
+version = "3.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
     { name = "cachetools" },
+    { name = "certifi" },
     { name = "cloudpickle" },
     { name = "diskcache" },
     { name = "gepa", marker = "python_full_version < '3.15'" },
     { name = "json-repair" },
     { name = "jsonschema" },
-    { name = "litellm", marker = "python_full_version < '3.15'" },
-    { name = "openai" },
     { name = "orjson" },
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "regex" },
     { name = "requests" },
-    { name = "tenacity" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/00/5c/260210d87e0604b9086735a8dc1ef8ca4edd61bc9e8042a013ca36cf8b7e/dspy-3.4.1.tar.gz", hash = "sha256:6803449c11818efd10537da22e509a87af1bd30796053d1a6c82421f2afaa461", size = 926321, upload-time = "2026-10-12T23:07:25.395Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/38/02/61d7b473b32d304900f504c8d3321583265585a793a7d7cd28e11f4e4375/dspy-3.5.0.tar.gz", hash = "sha256:1ffb057e45ea5e0e16217680fd48794164c7eac6119bb9b1bc9a122c1d658036", size = 1070847, upload-time = "2026-11-10T16:24:10.63Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ad/2f/656f16206c9ba4e359b639e2605cf196a4e5c678c6d9aed0fae537701ec2/dspy-3.4.1-py3-none-any.whl", hash = "sha256:afda9e7f8b3d46be0829af19ac1153a6feaa6db5923f2b1011eef547fb15ce2d", size = 1027332, upload-time = "2026-10-12T23:07:23.761Z" },
+    { url = "https://files.pythonhosted.org/packages/67/ab/0104d0ffed26493858758f378777747bb8e205b339443dbc6f7a636e0d48/dspy-3.5.0-py3-none-any.whl", hash = "sha256:4e7b7eb62058b614f8debcbd907aa4252b539fccd555b077068b050141ab6fdd", size = 1188661, upload-time = "2026-11-10T16:24:08.845Z" },
+]
+
+[package.optional-dependencies]
+litellm = [
+    { name = "litellm" },
+    { name = "tenacity" },
 ]
 
 [[package]]
@@ -2872,7 +2876,7 @@ dependencies = [
     { name = "pypdfium2" },
     { name = "pytesseract" },
     { name = "rapidocr" },
-    { name = "rlm-harness", extra = ["memory-vectors"] },
+    { name = "rlm-harness", extra = ["litellm", "memory-vectors"] },
     { name = "trafilatura" },
     { name = "yt-dlp" },
     { name = "zhconv" },
@@ -2909,7 +2913,7 @@ subscription-sdk = [
 requires-dist = [
     { name = "chatterbox-tts", marker = "python_full_version >= '3.13' and extra == 'chatterbox'", specifier = ">=0.1.7" },
     { name = "claude-agent-sdk", marker = "extra == 'subscription'", specifier = ">=0.1.61" },
-    { name = "dspy", specifier = ">=3.4.1,<3.5" },
+    { name = "dspy", specifier = ">=3.5.0,<3.6" },
     { name = "edge-tts", specifier = ">=7.2.8" },
     { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.115" },
     { name = "numba", marker = "python_full_version >= '3.13' and extra == 'chatterbox'", specifier = ">=0.61" },
@@ -2922,7 +2926,7 @@ requires-dist = [
     { name = "pytesseract", specifier = ">=0.3.10" },
     { name = "python-multipart", marker = "extra == 'api'", specifier = ">=0.0.9" },
     { name = "rapidocr", specifier = ">=3.9" },
-    { name = "rlm-harness", extras = ["memory-vectors"], specifier = "==1.25.0" },
+    { name = "rlm-harness", extras = ["memory-vectors", "litellm"], specifier = "==2.0.0" },
     { name = "setuptools", marker = "python_full_version >= '3.13' and extra == 'chatterbox'", specifier = "<82" },
     { name = "soundfile", marker = "python_full_version >= '3.13' and extra == 'chatterbox'", specifier = ">=0.12" },
     { name = "trafilatura", specifier = ">=1.12" },
@@ -3843,18 +3847,21 @@ wheels = [
 
 [[package]]
 name = "rlm-harness"
-version = "1.25.0"
+version = "2.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "dspy" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ec/c9/3ff1205ad302eac89225d39d704285b804a0154041c2a6a6e085b3a85520/rlm_harness-1.25.0.tar.gz", hash = "sha256:9280b3a73ae8a44732aecbfca946245e42232602427c4d49d14fd28020536d18", size = 1189823, upload-time = "2026-11-04T18:52:00.696Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/d3/a29627582d1a22dffa0da94496e960793530fd7ae889f62bfa5287972b51/rlm_harness-2.0.0.tar.gz", hash = "sha256:71038eb729dc04214beb683d58064d1672b3149386750d38311dfaa8261787a4", size = 1266631, upload-time = "2026-11-18T02:43:02.211Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2b/88/7e9cbd0cae621f5e278675141b2437a598161526405bed836e3e4b1c8609/rlm_harness-1.25.0-py3-none-any.whl", hash = "sha256:cfcc66dfb4bffdcb3e61af04a6c8b7510664d02bcf8a8d3bdbc0098608415d2f", size = 488434, upload-time = "2026-11-04T18:51:59.061Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/a7/5d676c7f85d5d94937ad20d7a9a7498ae12c94c20b4e346005129dddd1f6/rlm_harness-2.0.0-py3-none-any.whl", hash = "sha256:379d07b65df9feb339f56d952857280aec5634dc611b0a5803033fe57333d174", size = 527548, upload-time = "2026-11-18T02:42:59.949Z" },
 ]
 
 [package.optional-dependencies]
+litellm = [
+    { name = "dspy", extra = ["litellm"] },
+]
 memory-vectors = [
     { name = "numpy" },
     { name = "onnxruntime" },

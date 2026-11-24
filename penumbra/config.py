@@ -968,6 +968,21 @@ def _quiet_the_sub_agent_notice() -> None:
         target.addFilter(_NoSubAgentNotice())
 
 
+def _compatible_lm_kwargs(model: str, base_url: str | None, options: dict | None) -> dict | None:
+    """Keep existing proxy and provider options working with DSPy's explicit engine selection."""
+    if model.startswith(SUBSCRIPTION_PREFIX):
+        return options
+    kwargs = dict(options or {})
+    if base_url or kwargs.keys() & {
+        "top_k", "extra_body", "chat_template_kwargs", "enable_thinking", "min_p",
+        "repetition_penalty", "thinking_token_budget",
+    }:
+        kwargs.setdefault("engine", "litellm")
+    if model.startswith(("openai/", "azure/")) and not base_url:
+        kwargs.setdefault("model_type", "chat")
+    return kwargs or None
+
+
 def setup(config: PenumbraConfig) -> PenumbraConfig:
     """Configure rlm-harness (main + sub LM) for this process, and return `config` unchanged.
 
@@ -1007,8 +1022,9 @@ def setup(config: PenumbraConfig) -> PenumbraConfig:
     _quiet_the_sub_agent_notice()
 
     # None → configure builds a dspy.LM from the PN_* proxy config (the pre-existing behavior).
+    sub_model = config.sub_model or config.main_model
     main_lm = _maybe_subscription_lm(config.main_model)
-    sub_lm = _maybe_subscription_lm(config.sub_model)
+    sub_lm = _maybe_subscription_lm(sub_model)
 
     # **BOTH SEATS, and the lower of the two wins.** `RLMConfig` carries ONE `max_tokens`, and
     # `rlm_harness.configure` builds `main_lm` and `sub_lm` from the same `lm_kwargs` — so clamping
@@ -1019,7 +1035,7 @@ def setup(config: PenumbraConfig) -> PenumbraConfig:
     # rule applied to one of the two places it applies.
     max_tokens = min(
         _max_tokens_for(config.main_model, config.max_tokens),
-        _max_tokens_for(config.sub_model or config.main_model, config.max_tokens),
+        _max_tokens_for(sub_model, config.max_tokens),
     )
 
     rlm_harness.configure(
@@ -1028,7 +1044,7 @@ def setup(config: PenumbraConfig) -> PenumbraConfig:
             # un-supplied seats), but still what labels the trace and the log — so the sentinel
             # string, not the stripped model id, is what a reader sees attributed to the run.
             main_model=config.main_model,
-            sub_model=config.sub_model,
+            sub_model=sub_model,
             api_key=config.api_key,
             base_url=config.base_url,
             interpreter=config.interpreter,
@@ -1038,8 +1054,8 @@ def setup(config: PenumbraConfig) -> PenumbraConfig:
             max_output_chars=config.max_output_chars,
             adapter=config.adapter,
             max_retries=config.max_retries,
-            main_lm_kwargs=config.main_lm_kwargs,
-            sub_lm_kwargs=config.sub_lm_kwargs,
+            main_lm_kwargs=_compatible_lm_kwargs(config.main_model, config.base_url, config.main_lm_kwargs),
+            sub_lm_kwargs=_compatible_lm_kwargs(sub_model, config.base_url, config.sub_lm_kwargs),
             request_timeout_s=config.request_timeout_s,
             # Off, against the kit's default. dspy 3.4.1 lets model code in the sandbox `import
             # dspy` and build sub-agents that run on the host, spend `max_llm_calls` and may be

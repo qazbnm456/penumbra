@@ -264,7 +264,7 @@ def _cmd_ask(args) -> int:
     task = AnswerQuestion()
     kwargs = {
         "sources": blob,
-        "history": history_text(orbit),
+        "conversation_history": history_text(orbit),
         "question": args.question,
         "output_language": _language_for(orbit, _DEFAULT_CHAT_LANGUAGE),
     }

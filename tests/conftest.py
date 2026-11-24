@@ -18,6 +18,14 @@ from __future__ import annotations
 import pytest
 
 
+def pytest_configure(config):
+    # LiteLLM loads .env at import time, even when uv did not load it. Keep checkout credentials
+    # out of test subprocesses as well as the main process.
+    env = pytest.MonkeyPatch()
+    env.setenv("PYTHON_DOTENV_DISABLED", "1")
+    config.add_cleanup(env.undo)
+
+
 @pytest.fixture(autouse=True)
 def _isolated_cwd(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)

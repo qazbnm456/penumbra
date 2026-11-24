@@ -72,7 +72,8 @@ _SCENARIO = textwrap.dedent(
         """Just enough of POST /v1/chat/completions for dspy to parse a reply."""
         def log_message(self, *a): pass
         def do_POST(self):
-            HITS.append(json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}"))
+            request = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
+            HITS.append({"path": self.path, "body": request})
             content = json.dumps({"title": "Stubbed title",
                                   "summary": "A stubbed one-line summary of the captured node.",
                                   "tags": ["stub"], "entities": ["Stub"]})
@@ -96,6 +97,8 @@ _SCENARIO = textwrap.dedent(
         PN_MAIN_MODEL="openai/gpt-4o-mini",
         PN_SUB_MODEL="openai/gpt-4o-mini",
         PN_API_KEY="sk-stub",
+        PN_MAX_TOKENS="1000",
+        PN_MAIN_LM_KWARGS='{"extra_body": {"thinking_token_budget": 64}}',
         PN_BASE_URL="http://127.0.0.1:%d/v1" % port,
         # The toggle takes the word "on"; `SCENARIO_AUTO` additionally says WHICH non-queue path
         # to exercise, and conflating the two set `PN_AUTO_DISTIL=paste`, which reads as off.
@@ -156,6 +159,7 @@ _SCENARIO = textwrap.dedent(
                 time.sleep(0.05)
         body = c.get("/horizon").json()
         out["hits"] = len(HITS)
+        out["requests"] = HITS
         out["undistilled_after"] = body["undistilled"]
         out["states"] = sorted(n["state"] for n in body["nodes"])
         out["titles"] = sorted({n["title"] for n in body["nodes"]})
@@ -209,6 +213,11 @@ def test_a_real_distil_pass_actually_reaches_the_model():
     assert out["undistilled_before"] == 2
     assert out["started"]["started"] is True
     assert out["hits"] == 2, f"no request reached the model: {out}"
+    for request in out["requests"]:
+        assert request["path"] == "/v1/chat/completions"
+        assert request["body"]["model"] == "gpt-4o-mini"
+        assert request["body"]["max_completion_tokens"] == 1000
+        assert request["body"]["thinking_token_budget"] == 64
     assert out["distil"]["failed"] == 0, out["distil"]["error"]
     assert out["distil"]["done"] == 2
     assert out["undistilled_after"] == 0

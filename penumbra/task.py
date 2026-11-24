@@ -1,12 +1,8 @@
 """`AnswerQuestion` — the RLM task this slice's `ask` command drives.
 
-A thin `RLMTask` declaration, per the sibling projects' convention: `signature` names four input
-fields — `sources` (the corpus blob `Corpus.blob()` assembles, injected into the sandboxed REPL as
-a plain variable per rlm-harness's native mechanic — see `corpus.py`), `history` (prior turns in this
-orbit's conversation, as plain text — see `orbit.py:history_text`), `question`, and
-`output_language` (invariant 39) — and one
-output field, `answer: Answer`. Everything else (retry, sandbox selection, budget caps, tracing) is
-inherited from `rlm_harness.RLMTask`.
+The sandbox receives the corpus blob (`sources`), its source index, prior turns
+(`conversation_history`), the question and the output language. The task returns an
+`Answer` and inherits sandbox selection, budgets, retries and tracing from the kit.
 """
 
 from __future__ import annotations
@@ -27,12 +23,12 @@ You are answering a question grounded ONLY in the `sources` text given to you as
 never your own background knowledge. If the sources don't contain an answer, say so; do not fill
 the gap from what you already know.
 
-`history` is the prior turns of this same conversation (earlier questions and your earlier
+`conversation_history` is the prior turns of this same conversation (earlier questions and your earlier
 answers), oldest first, as plain text — use it ONLY to understand what a follow-up question refers
 to (e.g. what "it" or "that" means), never as a source of facts or citations in its own right. A
 past answer is not automatically still correct: re-derive and re-verify every claim and citation in
-THIS answer from `sources` fresh, exactly as if `history` did not exist for grounding purposes. If
-this is the first question in the conversation, `history` says so plainly.
+THIS answer from `sources` fresh. If this is the first question in the conversation,
+`conversation_history` says so plainly.
 
 {chat_language_rule("the language named by the `output_language` variable")}
 
@@ -66,7 +62,8 @@ class AnswerQuestion(GroundedTask):
     """Answer one question grounded in an orbit's corpus blob, with citations."""
 
     signature = (
-        "sources: str, source_index: str, history: str, question: str, output_language: str -> answer: Answer"
+        "sources: str, source_index: str, conversation_history: str, "
+        "question: str, output_language: str -> answer: Answer"
     )
     output_field = "answer"
     output_model = Answer

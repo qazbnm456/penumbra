@@ -2275,7 +2275,7 @@ async def ask(orbit_id: str, body: AskRequest, request: Request) -> AskResponse:
         _dotted(AnswerQuestion),
         {
             "sources": blob,
-            "history": history_text(orbit),
+            "conversation_history": history_text(orbit),
             "question": body.question,
             "output_language": language or _DEFAULT_CHAT_LANGUAGE,
         },
@@ -2915,11 +2915,8 @@ def _headline(text: str | None) -> str | None:
     return (head + "." if sep else head).strip() or None
 
 
-#: The kit's bookkeeping events (trace/v2): per-call usage rounds of a subscription model and the
-#: note that compiled instructions were loaded. They say nothing about the run a reader is watching,
-#: and an empty headline is how the web UI keeps an event off the line (`traceLabel`); without this
-#: the fallback below showed the bare event name, as `run_start` once did.
-_QUIET_TRACE_EVENTS = frozenset({"api_rounds", "compiled_instructions"})
+#: An empty headline keeps the kit's request bookkeeping off the live ticker (`traceLabel`).
+_QUIET_TRACE_EVENTS = frozenset({"api_rounds", "compiled_instructions", "rlm_setup", "extract"})
 
 
 def _translate_trace_event(event: dict) -> dict:
@@ -5753,7 +5750,7 @@ async def ask_horizon(body: HorizonAskRequest, request: Request) -> dict:
         _dotted(AnswerQuestion),
         {
             "sources": blob,
-            "history": _NO_HISTORY,
+            "conversation_history": _NO_HISTORY,
             "question": question,
             "output_language": output_language() or _DEFAULT_CHAT_LANGUAGE,
         },
