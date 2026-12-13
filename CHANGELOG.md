@@ -161,8 +161,12 @@ Each entry states what the product does now and why. The reasoning behind each r
 
 #### Citations you can verify
 
-- Every grounded task echoes opaque `[[SRC:<id>|<locator>]]` coordinates, and a validator checks each citation's coordinate against the corpus before the run may submit (invariants 4, 13, 66 and 67).
-- Verification proves that a coordinate exists, not that the quote supports the claim, and nothing in the product says otherwise. A citation that does not resolve, for example after its source was removed, is shown as unverified on every surface and in every export (invariant 5). Removing a source re-verifies every saved citation on screen right away.
+- The shared draft validator checks citation coordinates and asks the planner to fix misplaced highlights, missing evidence, quote mismatches and possible overstatements. It reports up to five issues together on each of two passes. A gap in the evidence can be stated without citations. These checks cannot establish the truth of a claim.
+- A citation’s `verified` flag still reports only whether its address exists. A separate `quote_match` checks for a contiguous string in that block after normalizing Unicode (NFC), whitespace, curly quotation marks and U+FFFE. A missing block leaves the match unknown. References and Horizon show mismatches. Source highlighting uses the same normalization when a literal search fails, and follows the selected quote even on a previously opened card.
+- A separate `claim_review` hint asks readers to check an apparent change in magnitude, units, direction, bounds, negation, certainty, causality or time period. A verbatim excerpt can drop a preceding “not”. The validator looks just before a unique match and asks the planner to include the qualifier. Quoted passages choose their text direction from their contents.
+- JSON checks reject duplicate keys, non-finite numbers, broken Unicode and competing objects. Follow-up suggestions drop empty, repeated and partial JSON entries without discarding an otherwise usable answer.
+- The planner can correct malformed JSON while working. The final extraction check inspects the original JSON before DSPy can silently close a truncated string. Blank prose, a promised table without rows and missing collections are rejected before a new answer or episode replaces a saved one. Explicit empty lists remain valid. Stored orbits load under their existing schemas.
+- After an incomplete HTTP response to a question, Orbit and Horizon look up the saved result by run ID. A lookup never resubmits the question. A failed chat turn can be edited without overwriting a new draft, and a failed Horizon ask restores its selection.
 - Citations are numbered by the interface, never by the model, and the numbers follow reading order on every surface: answers, the overview, the four guides and the podcast transcript (invariants 48.5 and 49).
 - Pointing at a citation lights up its reference and the reverse. Opening a citation marks the cited words in the References card's passage and scrolls them into view. Clicking a source opens its full text in a viewer (invariant 58).
 
@@ -172,7 +176,14 @@ Each entry states what the product does now and why. The reasoning behind each r
 - Four guide kinds (summary, FAQ, timeline, insight) are generated on demand. They live in page memory only, and a result produced while the sources changed is kept but marked stale.
 - The Audio Overview writes a two-host script with an opening, a plan and exactly one close, at a chosen length, and synthesises it on the host. Long scripts are built across REPL turns. The episode is persisted as one file per orbit, plays in the page with a subtitle-style transcript, and can be downloaded (invariants 14, 42, 44, 45, 63 and 64).
 - TTS works out of the box with `edge-tts`, which needs no key. Chatterbox is the local option because it handles English, Chinese, Japanese and Korean with mixed-in foreign words, and the voice follows the output language (invariants 15, 40 and 43). The Chatterbox voice needs a source install, and the docs and messages say so.
+- Trajectory reports peak planner input, window use and history changes. The CLI and API keep full planner history by default. [Planner history](scripts/planner-history.md) describes optional recent-step, budget and automatic policies. A new trace header omits the conversation text even for short chats. The trace itself can still contain sensitive text.
 - The Trajectory drawer shows a run's reasoning: each planner turn in the model's own words, a tool timeline scaled to real time, the token budget and what the validator rejected (invariants 70 and 75).
+
+#### Training data
+
+- The 2.2.1 reader keeps action targets when only outer whitespace differs. It reports removed fences and extracted blocks separately and excludes both. Re-export datasets made with 2.2.0 from their original traces to recover eligible targets.
+
+- Grounded runs record whether final cleanup or display would change the model's artifact. The offline `python -m penumbra.sft` command selects verified original targets, reports exclusion counts, and accepts manual run and turn exclusions. Validator feedback excludes the call that triggered it. Subsequent self-corrections remain eligible. The reader still accepts completed legacy Penumbra checks. Older unmarked runs stay out. Raw traces and planner measurements keep their original history.
 
 #### Taking the artifact out
 
@@ -203,7 +214,8 @@ Each entry states what the product does now and why. The reasoning behind each r
 - `penumbra serve` starts the API and the web UI on loopback. Every request needs the API token the server prints, and a non-loopback `--host` warns, because the token authenticates the app and there is no per-user authorization (invariants 25 and 77).
 - `serve` quits on one Ctrl-C or a terminal hangup even with a run in flight, and it kills the run's whole process tree, so no worker keeps billing after the server is gone (invariant 22). Cancellation goes through `runner.kill_tree`, which works on Windows too, where `os.killpg` and SIGHUP do not exist.
 - The package and command are `penumbra`, the API lives at `/orbits` and `/horizon`, every setting is `PN_*`, and an orbit id the interface mints or derives starts with `orbit-`. Prompts the model reads call an orbit a "collection", a word it understands without context. Penumbra grew out of rlm-notebook, a NotebookLM-style notebook with a web server; its data and `RN_*` settings are not carried over.
-- `rlm-harness` 2.0.0 and DSPy 3.5 ship from the same lockfile to source installs, CI, Docker and the desktop app. The worker uses the kit’s public API. The planner sends a multi-turn request with a `plan` field. Penumbra can still display older traces in Trajectory.
+- The default podcast provider uses edge-tts 7.4.2 after the previous locked version returned HTTP 403 during synthesis.
+- `rlm-harness` 2.2.1 and DSPy 3.5 ship from the same lockfile to source installs, CI, Docker and the desktop app. The worker uses the kit’s public API. The planner sends a multi-turn request with a `plan` field. Penumbra can still display older traces in Trajectory.
 - Model code cannot build sub-agents in the sandbox. `config.setup` disables them so nested runs cannot spend the parent run’s budget outside the Trajectory drawer.
 - An empty model reply fails as unreadable (`AdapterParseError`, reported like any reply the model got wrong) instead of parsing as an empty answer, and a run tried again gets a fresh sandbox rather than the previous attempt's REPL state.
 - A model behind `PN_BASE_URL` uses LiteLLM and Chat Completions, including per-role options such as `extra_body`. The proxy receives the output cap as `max_completion_tokens` and must honor that field. Direct OpenAI and Azure calls default to Chat Completions. An explicit per-role engine or API family takes precedence.

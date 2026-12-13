@@ -11999,3 +11999,22 @@ button.node-more:hover {
 .card-title-row .card-title {
   min-width: 0;
 }
+
+.evidence-note,
+.ask-h-evidence {
+  display: block;
+  margin-top: 0.5em;
+  color: var(--text-dim);
+  font-size: 0.875em;
+}
+
+.ask-h-evidence summary {
+  cursor: pointer;
+}
+
+.ask-h-evidence blockquote {
+  margin: 0.5em 0 0.8em 1em;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

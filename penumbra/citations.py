@@ -11,11 +11,12 @@ from __future__ import annotations
 import re
 
 from .corpus import Corpus
+from .prose import polish
 from .schema import Citation, VerifiedCitation
 
 #: The corpus marker, as it appears inside the blob. ONE spelling, exported because `audio.py`'s
 #: pre-SUBMIT validator needs the same pattern and a second copy is exactly what drifts.
-MARKER_PATTERN = re.compile(r"\[\[SRC:[^\]]*\]\]")
+MARKER_PATTERN = re.compile(r"\[\[(?:SRC:[^\]]*|C:s[0-9]+)\]\]")
 
 #: Punctuation that must not be preceded by a space once a marker between them is removed —
 #: `claim . Next` is cosmetic on screen and audible in synthesis, where a voice pauses at the gap.
@@ -38,7 +39,7 @@ def strip_markers(text: str) -> str:
     Whitespace is tidied only where the marker left a hole — a marker on its own line takes the line
     with it, and one mid-sentence leaves a single space rather than two.
     """
-    if "[[SRC:" not in (text or ""):
+    if not text or ("[[SRC:" not in text and "[[C:" not in text):
         return text or ""
     # The gap is closed WHERE THE MARKER WAS, not globally. A global rule normalises text that had
     # nothing to do with a marker — French typographic spacing (`vrai !`) is the case an independent
@@ -85,10 +86,35 @@ def locate_answer_spans(citations: list[Citation], prose: str) -> list[Citation]
     return located
 
 
+def display_prose(text: str) -> str:
+    """The display projection, also compared with raw output when tracing SFT provenance."""
+    return polish(strip_markers(text or ""))
+
+
+def display_citations(citations: list[Citation], prose: str) -> list[Citation]:
+    """Apply the same projection to spans before checking their location in rendered prose."""
+    polished = [
+        c.model_copy(update={"answer_span": display_prose(c.answer_span)}) if c.answer_span else c
+        for c in citations
+    ]
+    return locate_answer_spans(polished, prose)
+
+
 def verify_citations(citations: list[Citation], corpus: Corpus) -> list[VerifiedCitation]:
     """Verify each citation's coordinate against `corpus`. Order and count are preserved — nothing
     is ever dropped (AGENTS.md invariant 5); a citation that fails is returned with
     `verified=False` and a `reason`, for the caller to surface as "unverified" rather than hide."""
+    from functools import lru_cache
+
+    from .claims import clipped_qualifier, review_claim
+    from .quality import normalized
+
+    @lru_cache(maxsize=4)
+    def block(source_id, locator):
+        source = corpus.get(source_id)
+        text = source.block_text(locator) if source else None
+        return None if text is None else normalized(text)
+
     verified: list[VerifiedCitation] = []
     for citation in citations:
         source = corpus.get(citation.source_id)
@@ -101,7 +127,8 @@ def verify_citations(citations: list[Citation], corpus: Corpus) -> list[Verified
                 )
             )
             continue
-        if source.block_text(citation.locator) is None:
+        passage = block(citation.source_id, citation.locator)
+        if passage is None:
             known = [b.locator for b in source.blocks]
             verified.append(
                 VerifiedCitation(
@@ -114,5 +141,14 @@ def verify_citations(citations: list[Citation], corpus: Corpus) -> list[Verified
                 )
             )
             continue
-        verified.append(VerifiedCitation(citation=citation, verified=True))
+        quote = normalized(citation.quote)
+        matched = bool(quote) and quote in passage
+        # A review hint is independent of the coordinate and substring results.
+        hint = None
+        if matched:
+            hint = (clipped_qualifier(passage, quote, citation.answer_span)
+                    or review_claim(quote, citation.answer_span))
+        verified.append(VerifiedCitation(
+            citation=citation, verified=True, quote_match=matched, claim_review=hint,
+        ))
     return verified

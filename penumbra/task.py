@@ -43,6 +43,21 @@ open. Name the part that is open. An answer that reads as confident throughout w
 skipping the unsupported half is worse than a short answer that says which half is missing —
 the reader cannot see the gap, and every citation on the rest of it still verifies.
 
+Before validating, compare your draft with every part of the question. Include actual rows for a
+requested table. If evidence is missing, say exactly what cannot be answered without guessing or
+listing irrelevant topics. When nothing answers the question, give a single sentence identifying
+the missing information. Do not enumerate the other subjects of the sources.
+Check the conclusion against each cited sentence, including any negative or time restriction.
+A withdrawn plan does not establish whether the event happened. If the outcome is unknown,
+lead with that uncertainty instead of yes or no. Unknown overlap means double-counting is possible,
+not certain.
+A claim about March alone cannot settle today's status. Keep correlation distinct from causation,
+strict bounds distinct from inclusive ones, and a change of x% distinct from x percentage points.
+Keep the stated unit unless asked to convert it. Copy a whole clause including the qualifier, and
+give the matching answer_span. Avoid source labels or invented citation tags in the prose.
+Cite each supported claim. If space is short, submit a concise complete
+answer with evidence first and leave follow_ups empty.
+
 {CITATION_RULES}
 
 Also fill `follow_ups` with two or three questions a reader might naturally ask NEXT, in the same

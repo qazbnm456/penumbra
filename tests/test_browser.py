@@ -760,3 +760,159 @@ def test_a_cards_head_and_the_rails_filter_stay_at_the_top_while_the_rest_scroll
     assert scrolled, "the graph's panel did not overflow, so nothing was tested"
     assert abs(offset) <= 1, offset
     view.close()
+
+
+def test_planner_context_shares_the_budget_note_and_clears_with_the_run(page):
+    note = page.locator("#traj-budget")
+    page.evaluate("""() => renderTrajBudget({cap: 2000, peak_completion: 2000, truncated: true}, {
+      mode: 'auto', window: 40000, peak: 10000, ratio: 0.25, target: 31000,
+      calls: 8, changed: 2, recalls: 1, failed_recalls: 0
+    })""")
+    assert "is-cut" in note.get_attribute("class")
+    text = note.text_content()
+    assert "25%" in text and "10,000" in text and "2/8" in text and "Automatic" in text
+    page.evaluate("() => renderTrajBudget(null)")
+    assert "Automatic" not in note.text_content() and "25%" not in note.text_content()
+
+
+def test_recover_paid_orbit_answer_by_run_id_after_broken_response(page):
+    page.evaluate("openOrbit('o1')")
+    page.wait_for_function("state.orbitId === 'o1' && state.sources.length && !composerLocked()")
+    page.evaluate("""() => {
+      const request = window.fetch;
+      window.paidRequests = 0;
+      window.fetch = async (path, opts) => {
+        if (path === "/orbits/o1/ask") {
+          window.paidRequests++;
+          window.sent = JSON.parse(opts.body);
+          return new Response('{"text":"broken');
+        }
+        const response = await request(path, opts);
+        if (path !== "/orbits/o1" || !window.sent) return response;
+        const orbit = await response.json();
+        orbit.turns.push({run_id: "o1-" + sent.run_id, question: sent.question,
+          answer: "Recovered from history.", citations: []});
+        return Response.json(orbit);
+      };
+      store.emit("chat:ask", {question: "Which answer?"});
+    }""")
+    page.wait_for_function("document.querySelector('.turn-answer')?.textContent.includes('Recovered')")
+    assert page.evaluate("paidRequests") == 1
+    assert page.locator(".turn-answer.is-failed").count() == 0
+    assert "No passages cited" in page.locator(".turn-answer .evidence-note").first.text_content()
+
+
+def test_horizon_bad_model_output_restores_plan_and_quote_warnings(page):
+    page.evaluate("""async () => {
+      const request = window.fetch;
+      window.fetch = (path, opts) => path === "/horizon/ask"
+        ? Promise.resolve(Response.json({detail:"Incomplete model output."}, {status:502}))
+        : request(path, opts);
+      askH.plan = {count:1, question:"ice?", scope:{kind:"all"}, items:[{node_id:"m1", title:"Ice"}]};
+      renderAskHPlan(askH.plan);
+      await sendAskH();
+    }""")
+    assert not page.locator("#ask-h-plan").evaluate("el => el.hidden")
+    assert page.locator("#ask-h-send").is_enabled()
+    page.evaluate("""() => renderAskHAnswer({
+      question:"ice?", text:"Claim", sources:[{source_id:"s1",title:"Ice"}],
+      citations:[{source_id:"s1", locator:"whole", verified:true, quote_match:false, quote:"<bad>"}]
+    })""")
+    assert "Quote not found" in page.locator(".ask-h-evidence summary").text_content()
+    assert page.locator(".ask-h-evidence blockquote").text_content() == "<bad>"
+    error = page.evaluate("""() => {
+        setUiLang('zh-Hant');
+        return readableError('502: AdapterParseError: {"text":"private fragment');
+    }""")
+    assert "縮短" in error and "private" not in error
+
+
+def test_edit_failed_question_preserves_a_new_draft_and_never_submits(page):
+    page.evaluate("openOrbit('o1')")
+    page.wait_for_function("state.orbitId === 'o1' && state.sources.length && !composerLocked()")
+    page.evaluate("""() => {
+      const request = window.fetch;
+      window.paidRequests = 0;
+      window.fetch = (path, opts) => {
+        if (path !== "/orbits/o1/ask") return request(path, opts);
+        window.paidRequests++;
+        return Promise.resolve(Response.json({detail:"Incomplete model output."}, {status:502}));
+      };
+      store.emit("chat:ask", {question:"Which answer?"});
+    }""")
+    page.wait_for_function("document.querySelector('.turn-answer.is-failed') && !composerLocked()")
+    button = page.locator(".turn-answer.is-failed button").filter(has_text="Edit question")
+    draft = page.locator("#ask-input")
+    draft.fill("New draft")
+    button.click()
+    assert draft.input_value() == "New draft"
+    draft.fill("")
+    button.click()
+    assert draft.input_value() == "Which answer?"
+    assert page.evaluate("paidRequests") == 1
+
+
+def test_pdf_quote_range_tracks_the_original_text_through_layout_changes(page):
+    result = page.evaluate(r"""() => {
+      const source = '🌙 first\n The “ma\ufffeneuver”\r\n  ended. Next.';
+      const quote = 'The "maneuver" ended.';
+      const [a, b] = quoteRange(source, quote);
+      const block = renderTextWithOptionalHighlight(source, quote, "page:1");
+      return [source.slice(a,b), block.querySelector("mark").textContent,
+              quoteRange(source, "The maneuver failed.")];
+    }""")
+    assert result[0] == 'The “ma\ufffeneuver”\r\n  ended.'
+    assert result[1].startswith("The") and result[1].endswith("ended.")
+    assert result[2] is None
+
+
+def test_incomplete_horizon_response_recovers_only_the_matching_saved_run(page):
+    paid = page.evaluate("""async () => {
+      let paid = 0, id = "";
+      const request = window.fetch;
+      window.fetch = (path, opts) => {
+        const reply = obj => Promise.resolve(Response.json(obj));
+        if (path === "/horizon/ask") {
+          paid++;
+          id = HORIZON_ASK_KEY + "-" + JSON.parse(opts.body).run_id;
+          return reply({text: "Missing the source list"});
+        }
+        if (path === "/horizon/asks?limit=20") return reply({asks:[
+          {id:"old", run_id:"other", question:"same?"}, {id:"new", run_id:id, question:"same?"}
+        ]});
+        if (path === "/horizon/asks/new") {
+          return reply({text:"Saved answer", run_id:id, question:"same?", sources:[], citations:[]});
+        }
+        return request(path, opts);
+      };
+      askH.plan = {count:1, question:"same?", scope:{kind:"all"}, items:[{node_id:"m1", title:"Ice"}]};
+      renderAskHPlan(askH.plan);
+      await sendAskH();
+      return paid;
+    }""")
+    assert paid == 1
+    assert "Saved answer" in page.locator("#ask-h-answer").text_content()
+
+
+def test_multilingual_review_in_chat_horizon_and_unicode_source(page):
+    result = page.evaluate(r"""() => {
+      const text = "比率上升了 2.5 個百分點。";
+      const c = {source_id:"s1", locator:"whole", quote:"Le taux a augmenté de 2,5 %.",
+                 answer_span:text, verified:true, quote_match:true, claim_review:"unit"};
+      const turn = renderTurn({question:"翻譯", answer:text, citations:[c]});
+      const note = turn.querySelector(".evidence-note").textContent;
+      setUiLang("zh-Hant");
+      renderAskHAnswer({text, question:"翻譯", sources:[{source_id:"s1", title:"Taux"}], citations:[c]});
+      const match = renderTextWithOptionalHighlight("🌙 Cafe\u0301   au lait. Fin", "Café au lait.");
+      return [note, match.querySelector("mark").textContent, turn.querySelectorAll(".is-unverified").length];
+    }""")
+    assert result[0] == "Check the units"
+    assert result[1].startswith("Cafe\u0301") and result[1].endswith("lait.")
+    assert result[2] == 0
+    assert "計量單位" in page.locator(".ask-h-evidence summary").text_content()
+    assert page.locator(".ask-h-evidence blockquote").get_attribute("dir") == "auto"
+    assert page.evaluate("""() => {
+      const block = renderTextWithOptionalHighlight("انخفضت النسبة بنسبة ١٢٫٥٪.", "١٢٫٥٪");
+      document.body.appendChild(block);
+      return getComputedStyle(block).direction;
+    }""") == "rtl"

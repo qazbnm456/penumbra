@@ -42,6 +42,7 @@ from .citations import verify_citations
 from .config import PenumbraConfig, applied_lms, output_language, setup, tts_voice_map
 from .corpus import Corpus, CorpusTooLargeError
 from .guide import GenerateFAQ, GenerateKeyInsight, GenerateSummary, GenerateTimeline
+from .history import HistoryPlan, plan
 from .orbit import (
     append_sources,
     corpus_of,
@@ -197,13 +198,19 @@ def _print_citations(citations: list[Citation], corpus: Corpus) -> None:
     print("Citations:")
     for v in verified:
         mark = "✓" if v.verified else "✗ UNVERIFIED"
+        if v.quote_match is False:
+            mark += " · quote not found in cited block"
+        elif v.claim_review:
+            mark += f" · check {v.claim_review} against the passage"
         print(f"  [{mark}] {v.citation.source_id}|{v.citation.locator}: {v.citation.quote}")
         if not v.verified:
             print(f"        ({v.reason})")
 
 
 @contextlib.contextmanager
-def _traced(args, task: Any, config: Any, kwargs: dict) -> Iterator[None]:
+def _traced(
+    args, task: Any, config: Any, kwargs: dict, history: HistoryPlan | None = None,
+) -> Iterator[None]:
     """Record this run to `--trace` if one was asked for, otherwise do nothing at all.
 
     **OPT-IN with an EXPLICIT path, and both halves are the design.** The API's `traces/` is a bare
@@ -232,6 +239,8 @@ def _traced(args, task: Any, config: Any, kwargs: dict) -> Iterator[None]:
     run_id = f"cli-{uuid4().hex[:12]}"
     meta = run_meta(dotted, config, kwargs)
     meta["lms"] = applied_lms()
+    if history:
+        meta["history"] = vars(history)
     recorder = TraceRecorder(args.trace, run_id=run_id, meta=meta)
     # ONLY `__enter__` is wrapped. A `try:` around the `yield` also catches an `OSError` raised by
     # the MODEL RUN — and `TimeoutError`, `BrokenPipeError` and `ConnectionResetError` are all
@@ -261,14 +270,15 @@ def _cmd_ask(args) -> int:
         print(str(exc), file=sys.stderr)
         return 1
 
-    task = AnswerQuestion()
+    history = plan(config, AnswerQuestion)
+    task = AnswerQuestion(**history.options())
     kwargs = {
         "sources": blob,
         "conversation_history": history_text(orbit),
         "question": args.question,
         "output_language": _language_for(orbit, _DEFAULT_CHAT_LANGUAGE),
     }
-    with _traced(args, task, config, kwargs):
+    with _traced(args, task, config, kwargs, history):
         result = task.run(**kwargs)
 
     print(result.text)
@@ -296,12 +306,13 @@ def _cmd_guide(args) -> int:
         print(str(exc), file=sys.stderr)
         return 1
 
-    task = _GUIDE_TASKS[args.kind]()
+    history = plan(config, _GUIDE_TASKS[args.kind])
+    task = _GUIDE_TASKS[args.kind](**history.options())
     kwargs = {
         "sources": blob,
         "output_language": _language_for(_orbit, _DEFAULT_ARTIFACT_LANGUAGE),
     }
-    with _traced(args, task, config, kwargs):
+    with _traced(args, task, config, kwargs, history):
         result = task.run(**kwargs)
 
     if args.kind == "summary":
@@ -370,9 +381,10 @@ def _cmd_audio(args) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
-    task = GeneratePodcastScript()
+    history = plan(config, GeneratePodcastScript)
+    task = GeneratePodcastScript(**history.options())
     kwargs = {"sources": blob, "output_language": language, "target_length": args.length}
-    with _traced(args, task, config, kwargs):
+    with _traced(args, task, config, kwargs, history):
         script = task.run(**kwargs)
 
     if not script.utterances:
@@ -711,7 +723,13 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    return args.func(args)
+    from .quality import IncompleteOutput
+
+    try:
+        return args.func(args)
+    except IncompleteOutput as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

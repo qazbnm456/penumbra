@@ -26,6 +26,7 @@ import sys
 from rlm_harness import short_error
 
 from .config import PenumbraConfig, applied_lms, setup
+from .history import HistoryPlan, plan
 from .traces import run_meta
 
 
@@ -50,8 +51,8 @@ def _default(obj):
     raise TypeError(f"cannot serialize {type(obj).__name__}")
 
 
-async def _run(task_cls: type, kwargs: dict) -> object:
-    return await task_cls().arun(**kwargs)
+async def _run(task_cls: type, kwargs: dict, history: HistoryPlan) -> object:
+    return await task_cls(**history.options()).arun(**kwargs)
 
 
 #: How much of each half of the message survives. Bounded because this ends up in an HTTP error
@@ -166,10 +167,12 @@ def main(argv: list[str] | None = None) -> int:
     # rather than a convenience.
     meta = run_meta(dotted, config, kwargs)
     meta["lms"] = applied_lms()
+    history = plan(config, task_cls)
+    meta["history"] = vars(history)
 
     try:
         with TraceRecorder(trace_path, run_id=run_id, meta=meta):
-            result = asyncio.run(_run(task_cls, kwargs))
+            result = asyncio.run(_run(task_cls, kwargs, history))
     except Exception as exc:  # noqa: BLE001 — surfaced as a JSON error line, this is a process boundary
         _emit({"ok": False, "error": _describe(exc)})
         return 1

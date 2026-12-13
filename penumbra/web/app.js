@@ -418,7 +418,22 @@ async function api(path, options) {
   }
   if (asBlob) return resp.blob();
   if (resp.status === 204) return null;
-  const data = await resp.json();
+  let data;
+  try {
+    data = await resp.json();
+    if (opts.method === "POST" && (path === "/horizon/ask" || /^\/orbits\/[^/]+\/ask$/.test(path))) {
+      if (typeof data?.text !== "string" || !data.text.trim() ||
+          (path === "/horizon/ask" && !Array.isArray(data.sources))) {
+        throw new Error("Missing answer fields");
+      }
+    }
+  } catch {
+    // The POST may already have committed. Never replay a paid operation automatically.
+    const err = new Error(t("err.brokenResponse",
+      "The server reply was incomplete. Check your history before trying again."));
+    err.incompleteResponse = true;
+    throw err;
+  }
   if (data && typeof data.epoch === "string") {
     if (horizonEpoch === null) horizonEpoch = data.epoch;
     else if (data.epoch !== horizonEpoch) return reloadForNewEpoch();   // a poll noticed a clear
@@ -1208,9 +1223,48 @@ function tidyForDisplay(text) {
   return { shown: out, map };
 }
 
+// Mirror quality.normalized only when a verbatim search misses. Index UTF-16 offsets
+// in the original block so the highlight survives PDF line joins and typography.
+function quoteRange(text, quote) {
+  const found = text.indexOf(quote);
+  if (found !== -1 && quote.trim()) return [found, found + quote.length];
+  const punctuation = { "“": '"', "”": '"', "‘": "'", "’": "'", "\ufffe": "" };
+  const fold = value => value.replace(/[“”‘’\ufffe]/g, c => punctuation[c]).replace(/\s+/g, " ").trim();
+  const needle = fold(quote).normalize("NFC");
+  if (!needle) return null;
+  const plain = fold(text);
+  const canonical = plain.normalize("NFC");
+  let at = canonical.indexOf(needle);
+  if (at === -1) return null;
+  let end = at + needle.length;
+  if (plain !== canonical) {
+    // A single displayed letter can take several code units in the original block.
+    if (!Intl.Segmenter) return null;
+    let pos = 0, left = -1, right = -1;
+    for (const {segment, index} of new Intl.Segmenter().segment(plain)) {
+      if (pos === at) left = index;
+      pos += segment.normalize("NFC").length;
+      if (pos === end) { right = index + segment.length; break; }
+    }
+    if (left < 0 || right < 0) return null;
+    at = left;
+    end = right;
+  }
+  let out = 0, gap = false, start = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "\ufffe") continue;
+    if (/\s/.test(text[i])) { gap = out > 0; continue; }
+    if (gap) { out++; gap = false; }
+    if (out === at) start = i;
+    if (++out === end) return [start, i + 1];
+  }
+  return null;
+}
+
 function renderTextWithOptionalHighlight(text, quote, locator = "") {
   const container = document.createElement("div");
   container.className = "source-block-text";
+  container.dir = "auto";
   // A PDF's printed line breaks are joined first (same length), then everything is tidied.
   const joined = String(locator).startsWith("page:") ? reflowPdfLines(text) : text;
   const { shown, map } = tidyForDisplay(joined);
@@ -1218,13 +1272,13 @@ function renderTextWithOptionalHighlight(text, quote, locator = "") {
     container.textContent = shown;
     return container;
   }
-  const found = text.indexOf(quote);
-  if (found === -1) {
+  const range = quoteRange(text, quote);
+  if (!range) {
     container.textContent = shown;
     return container;
   }
-  const at = map[found];
-  const until = map[found + quote.length];
+  const at = map[range[0]];
+  const until = map[range[1]];
   container.appendChild(document.createTextNode(shown.slice(0, at)));
   //: `source-quote`, NOT `citation`: a stroke in an answer rests UNMARKED (just its number) and
   //: washes on hover, and this span borrowed that class — so the one thing the reader opened the
@@ -2995,6 +3049,13 @@ function readableError(text) {
   const repr = raw.trim().match(EXC_REPR);
   if (repr) raw = repr[2];
   raw = raw.replace(/\\n/g, " ").replace(/\s+/g, " ").trim();
+  if (/Incomplete model output|AdapterParseError|JSONDecodeError|json_invalid|EOF while parsing|Unterminated string starting at/i.test(raw)) {
+    return t("err.incompleteModel",
+      "The model returned an incomplete or unreadable answer. Try a shorter request or fewer sources.");
+  }
+  if (/Incomplete worker response|worker output for run .* was not valid JSON/i.test(raw)) {
+    return t("err.incompleteWorker", "The run ended without a complete response. Try again.");
+  }
   if (NO_SERVER.test(raw.trim())) {
     return withShellHint(t(
       "err.noServer",
@@ -4206,6 +4267,10 @@ function printReferenceList() {
     const item = elt("li", null, `${source ? sourceLabel(source) : ref.source_id}${where}`);
     // Not `<em>`: most CJK faces have no italic, so the browser slants the glyphs itself, and a
     // synthesised oblique 未驗證 reads as a rendering fault on paper. Weight carries it instead.
+    if (ref.claim_review) item.appendChild(elt("span", "print-unverified", claimReviewLabel(ref.claim_review)));
+    if (ref.verified && ref.quote_match === false) {
+      item.appendChild(elt("span", "print-unverified", t("cite.quoteMissing", "Quote not found in passage")));
+    }
     if (ref.verified === false) {
       item.appendChild(elt("span", "print-unverified", t("copy.unverifiedTag", " (unverified)")));
     }
@@ -4255,7 +4320,10 @@ function referenceListMarkdown(citations) {
   const seen = new Map();
   (citations || []).forEach((citation) => {
     const n = order.get(referenceKey(citation));
-    if (n && !seen.has(n)) seen.set(n, citation);
+    if (!n) return;
+    const previous = seen.get(n);
+    const selected = !previous || citation.quote_match === false ? citation : previous;
+    seen.set(n, { ...selected, claim_review: previous?.claim_review || citation.claim_review });
   });
   return [...seen.entries()]
     .sort((a, b) => a[0] - b[0])
@@ -4267,7 +4335,10 @@ function referenceListMarkdown(citations) {
       const where = citation.locator && citation.locator !== "whole" ? ` · ${citation.locator}` : "";
       const quote = citation.quote ? `\n   > ${markdownInline(citation.quote)}` : "";
       const unverified = citation.verified === false ? ` *(${t("copy.unverified", "unverified")})*` : "";
-      return `${n}. ${name}${where}${unverified}${quote}`;
+      const mismatch = citation.quote_match === false
+        ? ` *(${t("cite.quoteMissing", "Quote not found in passage")})*` : "";
+      const review = citation.claim_review ? ` *(${claimReviewLabel(citation.claim_review)})*` : "";
+      return `${n}. ${name}${where}${unverified}${mismatch}${review}${quote}`;
     })
     .join("\n");
 }
@@ -5055,7 +5126,7 @@ function citationHoverLabel(citation) {
 //: "Ask this again, and replace the answer." A separate factory rather than something
 //: `renderAnswerWithCitations` grows, for the reason `saveAsNoteButton` is one: that renderer
 //: serves SIX surfaces and a Guide artifact must never sprout a chat action.
-function regenerateTurnButton(question) {
+function regenerateTurnButton(question, failed = false, replace = true) {
   const wrapper = document.createElement("div");
   wrapper.className = "turn-regenerate";
   const button = document.createElement("button");
@@ -5069,7 +5140,16 @@ function regenerateTurnButton(question) {
     "Ask this question again and replace this answer. Costs a full model run.",
   );
   button.disabled = composerLocked();
-  button.addEventListener("click", () => store.emit("chat:regenerate", { question }));
+  if (failed) {
+    i18nText(button, "chat.retry", "Try again");
+    i18nTip(button, "chat.retryTip", "Run this question again. Uses another model request.");
+    const edit = elt("button", "ticker-toggle trace-face", t("chat.editQuestion", "Edit question"));
+    edit.type = "button";
+    edit.disabled = composerLocked();
+    edit.addEventListener("click", () => store.emit("chat:editQuestion", { question }));
+    wrapper.appendChild(edit);
+  }
+  button.addEventListener("click", () => store.emit(replace ? "chat:regenerate" : "chat:ask", { question }));
   wrapper.appendChild(button);
   return wrapper;
 }
@@ -5084,8 +5164,22 @@ function turnFooter(content, turn) {
   const refs = content && content.lastElementChild;
   if (refs && refs.classList.contains("reference-link")) footer.appendChild(refs);
   if (turn.run_id) footer.appendChild(renderTickerAffordance(turn.run_id));
-  footer.appendChild(regenerateTurnButton(turn.question));
+  footer.appendChild(regenerateTurnButton(turn.question, turn.failed, !turn.failed || !!turn.regenerate));
   return footer;
+}
+
+function claimReviewLabel(reason) {
+  switch (reason) {
+    case "number": return t("cite.checkNumber", "Check the number or sign");
+    case "unit": return t("cite.checkUnit", "Check the units");
+    case "direction": return t("cite.checkDirection", "Check whether the value rose or fell");
+    case "bound": return t("cite.checkBound", "Check the limit and whether it includes the endpoint");
+    case "negation": return t("cite.checkNegative", "Check the wording of the negative statement");
+    case "certainty": return t("cite.checkCertainty", "Check how certain the source is");
+    case "causality": return t("cite.checkCause", "Check whether the source establishes a cause");
+    case "scope": return t("cite.checkPeriod", "Check the time period of the conclusion");
+    default: return t("cite.checkClaim", "Compare the claim with its source");
+  }
 }
 
 function renderTurn(turn) {
@@ -5126,6 +5220,15 @@ function renderTurn(turn) {
   } else {
     const content = renderAnswerWithCitations(turn.answer, turn.citations || [], turn.run_id);
     answer.appendChild(content);
+    if (!turn.citations?.length) {
+      answer.appendChild(elt("small", "evidence-note", t("cite.none", "No passages cited for this answer.")));
+    } else if (turn.citations.some(c => c.quote_match === false)) {
+      answer.appendChild(elt("small", "evidence-note",
+        t("cite.checkQuotes", "A quote differs from the cited passage. Check References.")));
+    }
+    for (const reason of new Set((turn.citations || []).map(c => c.claim_review).filter(Boolean))) {
+      answer.appendChild(elt("small", "evidence-note", claimReviewLabel(reason)));
+    }
     // `turn.run_id` is `None`/absent for any turn saved before this field existed — degrades
     // gracefully to no affordance rather than a broken link (schema.ChatTurn.run_id's own doc).
     // Regenerate lives in the row this answer's OTHER affordances already occupy — the references
@@ -5774,7 +5877,7 @@ function initChatPanel() {
     const token = crypto.randomUUID();
     const runId = `${state.orbitSlug || state.orbitId}-${token}`;
 
-        pendingTurn = { question, pending: true, run_id: runId };
+    pendingTurn = { question, regenerate, pending: true, run_id: runId };
     store.emit("chat:turnAdded", { turn: pendingTurn });
     store.emit("chat:pending", { pending: true });
 
@@ -5820,6 +5923,9 @@ function initChatPanel() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question, run_id: token, regenerate }),
+      }).catch(err => {
+        if (!err.incompleteResponse) throw err;
+        return { recoveryError: err };
       });
       // Re-render the whole history from the server's own record rather than mutating the
       // pending row in place — the server is the source of truth for what actually got persisted.
@@ -5830,6 +5936,9 @@ function initChatPanel() {
       if (generation !== orbitGeneration) return;
       const orbit = await api(`/orbits/${encodeURIComponent(askedOrbitId)}`);
       if (generation !== orbitGeneration) return;
+      if (result?.recoveryError && !orbit.turns.some(turn => turn.run_id === runId)) {
+        throw result.recoveryError;
+      }
       state.turns = orbit.turns;
       // CLEARED before the rebuild: the turn is in `state.turns` now, so a later `chat:rerender`
       // that still held this object would render the same question twice.
@@ -5914,6 +6023,17 @@ function initChatPanel() {
   store.on("chat:ask", ({ question }) => {
     if (composerLocked() || !(state.sources || []).length) return;
     void askQuestion(question);
+  });
+
+  store.on("chat:editQuestion", ({ question }) => {
+    if (composerLocked()) return;
+    if (input.value.trim() && input.value !== question) {
+      notify(t("chat.keepDraft", "Finish your current draft before editing another question."));
+    } else {
+      input.value = question;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    input.focus();
   });
 
   store.on("chat:regenerate", ({ question }) => {
@@ -7439,6 +7559,8 @@ function collectReferences() {
     existing.uses += 1;
     if (citation.quote && !existing.quotes.includes(citation.quote)) existing.quotes.push(citation.quote);
     existing.verified = existing.verified && citation.verified;
+    if (citation.quote_match === false) existing.quote_match = false;
+    if (citation.claim_review) existing.claim_review = citation.claim_review;
   };
   //: **In READING order, which is not the order the model emitted them.** The numbering the
   //: interface owns (invariant 48.5 exists so there is exactly one scheme) was assigned in array
@@ -7646,6 +7768,12 @@ function renderReferenceView() {
       badge.textContent = t("cite.unverifiedShort", "unverified");
       meta.appendChild(badge);
     }
+    if (reference.verified && reference.quote_match === false) {
+      meta.appendChild(elt("span", "ref-card-unverified", t("cite.quoteMismatch", "Check quote")));
+    }
+    if (reference.claim_review) {
+      meta.appendChild(elt("span", "ref-card-unverified", claimReviewLabel(reference.claim_review)));
+    }
     main.appendChild(meta);
     head.appendChild(main);
 
@@ -7660,6 +7788,7 @@ function renderReferenceView() {
     if (reference.quotes.length) {
       const snippet = document.createElement("div");
       snippet.className = "ref-card-snippet";
+      snippet.dir = "auto";
       snippet.textContent = reference.quotes[0];
       item.appendChild(snippet);
     }
@@ -7673,14 +7802,17 @@ function renderReferenceView() {
     // page. `wanted` is the quote the reader actually clicked, when they arrived by clicking a
     // stroke: a source cited eight times has eight quotes here, and landing on the card without
     // being told WHICH one was meant is the "還是得自己點開並慢慢追" a user reported.
+    let loadedQuote, opening = 0;
     const openCard = async (wanted) => {
+      const generation = ++opening;
       item.classList.add("is-open");
       cardBody.hidden = false;
       const target = reference.quotes.includes(wanted) ? wanted : reference.quotes[0] || null;
-      if (cardBody.dataset.loaded) {
+      if (cardBody.dataset.loaded && loadedQuote === target) {
         markWantedQuote(cardBody, target);
         return;
       }
+      delete cardBody.dataset.loaded;
       cardBody.textContent = "";
       // An unverified reference explains ITSELF, here, in the one place a reader who wants to know
       // is already looking. The badge in the row above says only "unverified", which a user
@@ -7705,6 +7837,7 @@ function renderReferenceView() {
       reference.quotes.forEach((quote) => {
         const blockquote = document.createElement("blockquote");
         blockquote.className = "reference-quote";
+        blockquote.dir = "auto";
         blockquote.dataset.quote = quote;
         blockquote.textContent = quote;
         cardBody.appendChild(blockquote);
@@ -7718,6 +7851,7 @@ function renderReferenceView() {
         const data = await api(
           `/orbits/${encodeURIComponent(state.orbitId)}/sources/${encodeURIComponent(reference.source_id)}`
         );
+        if (generation !== opening) return;
         passage.textContent = "";
         passage.appendChild(renderSourceMeta(data));
         const blocks = (data.blocks || []).filter((block) => block.locator === reference.locator);
@@ -7739,6 +7873,7 @@ function renderReferenceView() {
           //: window at 1280×800. `nearest` moves the column only as far as the words need.
           hit.scrollIntoView({ block: "nearest" });
         }
+        loadedQuote = target;
         cardBody.dataset.loaded = "1";
       } catch (err) {
         passage.textContent = t("err.generic", `${readableError(err.message)}`, { message: readableError(err.message) });
@@ -8147,6 +8282,39 @@ function trajFamily(entry) {
   return TRAJ_FAMILIES[entry.label] || { color: "var(--text-dim)", glyph: "\u25c6" };
 }
 
+function plannerContextText(ctx) {
+  const modes = {
+    full: t("traj.historyFull", "Full history"),
+    latest: t("traj.historyLatest", "Recent steps"),
+    keep_latest: t("traj.historyLatest", "Recent steps"),
+    auto: t("traj.historyAuto", "Automatic"),
+    budget: t("traj.historyBudget", "Input budget"),
+    token_budget: t("traj.historyBudget", "Input budget"),
+  };
+  const parts = [modes[ctx.mode] || t("traj.historyUnknown", "History policy unknown")];
+  if (ctx.reason === "no_room") parts.push(t("traj.noRoom", "No input room after the generation reserve"));
+  if (ctx.reason === "unknown_limit") parts.push(t("traj.noLimit", "Window or generation reserve unknown"));
+  const fmt = n => n.toLocaleString();
+  if (ctx.peak != null) {
+    parts.push(t("traj.inputPeak", "Observed peak input {peak} tokens", { peak: fmt(ctx.peak) }));
+    if (ctx.window && ctx.ratio != null) {
+      parts.push(t("traj.window", "{pct}% of {window}", {
+        pct: Math.round(ctx.ratio * 1000) / 10, window: fmt(ctx.window),
+      }));
+    }
+    if (ctx.unmeasured) parts.push(t("traj.partialUsage", "Partial usage"));
+  } else {
+    parts.push(t("traj.inputUnknown", "Input usage unavailable"));
+  }
+  if (ctx.peak != null && !ctx.window) parts.push(t("traj.unknownWindow", "Window unknown"));
+  if (ctx.target) parts.push(t("traj.inputTarget", "Input target {n}", { n: fmt(ctx.target) }));
+  if (ctx.calls && ctx.mode && ctx.mode !== "full") {
+    parts.push(t("traj.views", "History changed on {changed}/{calls} calls", ctx));
+    if (ctx.recalls) parts.push(t("traj.recalls", "{recalls} recalls, {failed_recalls} failed", ctx));
+  }
+  return parts.join(" · ");
+}
+
 // The generation caps the run actually ran under, and what it used against them. Built with
 // createElement/textContent like every other model-adjacent string here (invariants 29 and 55).
 //
@@ -8154,7 +8322,7 @@ function trajFamily(entry) {
 // rlm-harness 1.10.0 and simply does not carry the fields. That must read "not recorded" and never
 // "no truncation" — reading an absent field as a zero is how a corpus boundary gets mistaken for a
 // property of the code (CHANGELOG.md forbids averaging any rate across that upgrade).
-function renderTrajBudget(budget) {
+function renderTrajBudget(budget, context) {
   if (!trajEl.budget) return;
   trajEl.budget.textContent = "";
   const tag = document.createElement("span");
@@ -8202,6 +8370,10 @@ function renderTrajBudget(budget) {
     tone = "is-info";
   }
 
+  if (context) {
+    if (!budget) body.textContent = t("traj.noGeneration", "No generation usage recorded.");
+    body.textContent += "  " + plannerContextText(context);
+  }
   trajEl.budget.appendChild(tag);
   trajEl.budget.appendChild(body);
 
@@ -8272,7 +8444,7 @@ function renderTrajectory(runId) {
   trajEl.note.appendChild(tag);
   trajEl.note.appendChild(noteBody);
   trajEl.note.className = `traj-note ${trajData.per_turn_timing ? "is-live" : "is-info"}`;
-  renderTrajBudget(trajData.budget);
+  renderTrajBudget(trajData.budget, trajData.context);
   //: **The axis labels what the strip PARTITIONS, which is tool time — not the run's wall clock.**
   //: `renderTrajTimeline` normalises segment widths by the sum of `duration_s`, so on a 99.1s run
   //: whose four tool calls took 185ms in total, a 180ms `read_skill` was drawn as 67% of an axis
@@ -8574,7 +8746,11 @@ function renderTrajDetail() {
     trajDetailHead(
       host,
       t("traj.turn", `Turn ${turn.index + 1}`, { n: turn.index + 1 }),
-      trajSecs(turn.duration_s)
+      [
+        trajSecs(turn.duration_s),
+        turn.input_peak && t("traj.stepPeak", "Peak input {n} tokens", { n: turn.input_peak.toLocaleString() }),
+        turn.history_changed && t("traj.stepChanged", "Earlier steps were shortened for this call"),
+      ].filter(Boolean).join(" · ")
     );
     if (turn.reasoning) {
       const reason = document.createElement("div");
@@ -12390,12 +12566,27 @@ function renderAskHAnswer(ask) {
     if (n) stroke.dataset.reference = String(n);
   });
   article.appendChild(prose);
+  if (!ask.citations?.length) {
+    article.appendChild(elt("small", "evidence-note", t("cite.none", "No passages cited for this answer.")));
+  }
 
   const cited = new Set((ask.citations || []).map((c) => c.source_id));
   const sources = elt("ol", "ask-h-sources");
   ask.sources.forEach((source) => {
     const row = elt("li", cited.has(source.source_id) ? "ask-h-source is-cited" : "ask-h-source");
     row.appendChild(elt("span", "", source.title));
+    for (const c of ask.citations || []) {
+      if (c.source_id !== source.source_id) continue;
+      const detail = elt("details", "ask-h-evidence");
+      const label = !c.verified ? t("cite.unverifiedShort", "unverified") : c.quote_match === false
+        ? t("cite.quoteMissing", "Quote not found in passage")
+        : c.claim_review ? claimReviewLabel(c.claim_review) : t("cite.passage", "Quoted passage");
+      detail.appendChild(elt("summary", "", `${label} · ${c.locator}`));
+      const quote = elt("blockquote", "", c.quote);
+      quote.dir = "auto";
+      detail.appendChild(quote);
+      row.appendChild(detail);
+    }
     if (source.origin && source.origin !== source.title) row.appendChild(elt("span", "ask-h-source-origin", source.origin));
     sources.appendChild(row);
   });
@@ -12514,6 +12705,12 @@ async function sendAskH() {
         node_ids: plan.items.map((item) => item.node_id),
         run_id: token,
       }),
+    }).catch(async err => {
+      if (!err.incompleteResponse || cancelled) throw err;
+      const history = await api("/horizon/asks?limit=20");
+      const saved = history.asks.find(row => row.run_id === runId);
+      if (!saved) throw err;
+      return api(`/horizon/asks/${encodeURIComponent(saved.id)}`);
     });
     status.finish();
     // A Stop pressed as the run finished reports success (a process already gone is stopped), yet
@@ -12525,7 +12722,10 @@ async function sendAskH() {
     void refreshAskHHistory();
   } catch (err) {
     status.finish();
-    if (!cancelled) askHShowError(readableError(err.message));
+    if (!cancelled) {
+      if (askH.plan === plan) horizonEl("ask-h-plan").hidden = false;
+      askHShowError(readableError(err.message));
+    }
   } finally {
     closeTicker(runId);
     if (!cancelled) {

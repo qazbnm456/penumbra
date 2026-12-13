@@ -107,11 +107,18 @@ def normalize_title(raw: str) -> str:
     return title[:_MAX_TITLE_CHARS]
 
 
+def _plain_label(value: str) -> str:
+    """A model sometimes returns the JSON envelope as its title or language."""
+    if not isinstance(value, str) or value.lstrip().startswith(("{", "```")):
+        return ""
+    return value
+
+
 def clean_title(raw: str, origins: list[str], titles: list[str] | None = None) -> str:
     """Normalise whatever the model returned into something a switcher row can show. Falls back
     rather than displaying an empty or absurd string — the model is unsupervised here (no schema
     validation, unlike every `RLMTask` output in this project), so this is the only guard."""
-    return normalize_title(raw) or fallback_title(origins, titles)
+    return normalize_title(_plain_label(raw)) or fallback_title(origins, titles)
 
 
 _LANGUAGE_INSTRUCTIONS = """\
@@ -180,7 +187,7 @@ class SuggestLanguage:
                 questions=questions or "(none asked yet)",
                 interface_language=interface_language or "(not provided)",
             )
-            return clean_language(getattr(result, "language", ""))
+            return clean_language(_plain_label(getattr(result, "language", "")))
         except Exception:  # noqa: BLE001 — a language guess is never worth failing the request
             return None
 

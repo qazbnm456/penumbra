@@ -258,6 +258,10 @@ class PenumbraConfig:
     #: applies, retried several times, which is how a hung endpoint outlives everything but the
     #: run's wall-clock backstop.
     request_timeout_s: float | None = None
+    history_policy: str = "full"
+    history_tasks: tuple[str, ...] = ("ask",)
+    context_window: int | None = None
+    history_budget: int | None = None
 
     @classmethod
     def from_env(cls) -> PenumbraConfig:
@@ -277,7 +281,20 @@ class PenumbraConfig:
                 f"task in the {PINNED_INTERPRETER!r} sandbox (AGENTS.md invariant 9). Refusing "
                 f"rather than silently ignoring what you configured."
             )
+        policy = (os.getenv("PN_HISTORY_POLICY") or "").strip().lower() or "full"
+        if policy not in {"full", "latest", "budget", "auto"}:
+            raise SystemExit("PN_HISTORY_POLICY must be full, latest, budget or auto")
+        groups = tuple(t.strip() for t in (os.getenv("PN_HISTORY_TASKS") or "ask").split(","))
+        if set(groups) - {"ask", "guide", "audio", "distill"}:
+            raise SystemExit("PN_HISTORY_TASKS accepts ask, guide, audio and distill")
+        target = _env_int("PN_HISTORY_BUDGET", 0) or None
+        if policy == "budget" and not target:
+            raise SystemExit("PN_HISTORY_POLICY=budget requires PN_HISTORY_BUDGET")
         return cls(
+            history_policy=policy,
+            history_tasks=groups,
+            history_budget=target,
+            context_window=_env_int("PN_CONTEXT_WINDOW", 0) or None,
             main_model=main,
             sub_model=(os.getenv("PN_SUB_MODEL") or "").strip() or main,
             api_key=(os.getenv("PN_API_KEY") or "").strip() or None,

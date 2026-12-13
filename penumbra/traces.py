@@ -141,7 +141,8 @@ def prune_traces(
 #: recorded instead, which is the part that tells a reader what the run was working against — the
 #: same reasoning invariant 52 gives for streaming a step's output size and not its text.
 _BULKY_INPUTS = frozenset(
-    {"sources", "sources_excerpt", "history", "questions", "origins", "text", "section_map"}
+    {"sources", "sources_excerpt", "history", "questions", "origins", "text", "section_map",
+     "conversation_history"}
 )
 
 #: Above this, a value is prose rather than a setting, and belongs in the run itself.

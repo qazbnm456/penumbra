@@ -70,3 +70,7 @@ def test_arun_falls_back_when_the_model_call_explodes(monkeypatch):
     monkeypatch.setitem(sys.modules, "dspy", fake)
 
     assert asyncio.run(SuggestTitle().arun(sources="text", origins=["pasted:hi #1"])) == "hi"
+
+
+def test_incomplete_json_is_not_an_orbit_title():
+    assert clean_title('{"title":"unfinished', ["pasted:hello #1"]) == "hello"

@@ -34,8 +34,11 @@ classifiers = [
 dependencies = [
     # Use the same kit across source installs, CI, Docker and the desktop runtime.
     # Local relations need memory-vectors, and model token limits use the LiteLLM catalog.
-    "rlm-harness[memory-vectors,litellm]==2.0.0",
+    "rlm-harness[litellm,memory-vectors]>=2.2.1",
     "dspy>=3.5.0,<3.6",
+    # Offline history estimates use the encoding bundled with LiteLLM.
+    "tiktoken>=0.7",
+    "httpx>=0.27",
     # numpy>=2 is required: dspy 3.3.1 installed a lazy-import proxy for numpy that, against numpy
     # 1.x, re-executed numpy's `__init__` while it was partly imported, so `import dspy; import cv2`
     # died with a circular import of `numpy.core` and took the OCR path (rapidocr -> cv2) with it.
@@ -96,7 +99,7 @@ dependencies = [
     # Default TTS backend for the Audio Overview (audio.py/tts.py) — free, no API key needed, so
     # `penumbra audio` works out of the box. Same "ship a working default, not just a pluggable
     # interface" reasoning as the OCR backends above.
-    "edge-tts>=7.2.8",
+    "edge-tts>=7.4.2",
     # YouTube caption ingestion (parsers/youtube.py) — captions only, never video/audio download.
     # Pure Python, no ffmpeg requirement for this path (verified during design). Core, not an
     # opt-in extra, same "ship a working default" reasoning as OCR/TTS above.

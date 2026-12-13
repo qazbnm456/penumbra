@@ -736,3 +736,11 @@ def test_a_pass_run_whose_reply_could_not_be_read_is_tried_once_more(monkeypatch
     with pytest.raises(runner.RunError):
         api._run_pass_task("m:T", {}, "horizon-distil")
     assert calls == ["unreachable"], "a model that could not be reached was retried as a bad reply"
+
+
+def test_malformed_answer_never_enters_horizon_history(client, monkeypatch):
+    _capture("https://x.example/a", "sleep consolidates memory", title="Sleep review")
+    _mock_runner(monkeypatch, '{"text":"partial')
+    response = client.post("/horizon/ask", json={"question": "What does sleep do?"})
+    assert response.status_code == 502 and "partial" not in response.text
+    assert client.get("/horizon/asks").json()["asks"] == []
