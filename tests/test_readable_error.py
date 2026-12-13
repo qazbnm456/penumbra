@@ -446,3 +446,13 @@ def test_a_missing_package_is_not_reported_as_a_missing_model():
     )
     assert "litellm" in cleaned
     assert "PN_MAIN_MODEL" not in cleaned
+
+
+def test_model_fragments_never_reach_the_reader():
+    errors = [
+        '502: AdapterParseError: {"text": "private fragment',
+        "502: Incomplete model output. Retry with a shorter request or fewer sources.",
+        "502: ValidationError: EOF while parsing an object",
+    ]
+    for text in _clean(*errors):
+        assert "shorter" in text and "private" not in text

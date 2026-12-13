@@ -3519,6 +3519,7 @@ def test_a_runs_inputs_reach_its_trace_but_the_corpus_never_does():
     assert meta["question"] == "How do harnesses change bug hunting?"
     assert meta["output_language"] == "Traditional Chinese"
     # The blob and the history are never carried, at any size.
+    assert "conversation_history" not in _input_meta({"conversation_history": "short private chat"})
     assert "sources" not in meta and "conversation_history" not in meta
     assert not any(isinstance(v, str) and "corpus " in v for v in meta.values())
 
@@ -4684,3 +4685,69 @@ def test_a_failed_suggestion_says_so_while_automatic_titling_falls_back(client, 
     assert load_orbit("myorbit").title is None, "nothing written"
     titled = client.post("/orbits/myorbit/title")
     assert titled.status_code == 200 and titled.json()["title"], "the automatic title still falls back"
+
+
+@pytest.mark.parametrize("broken", [None, {}, '{"text":"private fragment', {"text": "以下表格比較。"}])
+def test_broken_regeneration_preserves_original(client, monkeypatch, broken):
+    _live_env(monkeypatch)
+    _add_a_source(client)
+    _mock_runner(monkeypatch, {"text": "original"})
+    url = "/orbits/myorbit/ask"
+    assert client.post(url, json={"question": "same?"}).status_code == 200
+    _mock_runner(monkeypatch, broken)
+    result = client.post(url, json={"question": "same?", "regenerate": True})
+    assert result.status_code == 502
+    assert "Incomplete model output" in result.text and "private" not in result.text
+    assert [turn.answer.text for turn in load_orbit("myorbit").turns] == ["original"]
+
+
+def test_quote_match_separate_from_coordinate_on_reload(client, monkeypatch):
+    _live_env(monkeypatch)
+    _add_a_source(client)
+    _mock_runner(monkeypatch, {"text": "answer", "citations": [
+        {"source_id": "s1", "locator": "whole", "quote": "A sentence invented by the model."}
+    ]})
+    response = client.post("/orbits/myorbit/ask", json={"question": "test?"}).json()
+    stored = client.get("/orbits/myorbit").json()["turns"][0]
+    for answer in (response, stored):
+        assert answer["citations"][0]["verified"] is True
+        assert answer["citations"][0]["quote_match"] is False
+
+
+def test_missing_script_collection_does_not_clear_an_episode(client, monkeypatch):
+    _live_env(monkeypatch)
+    _add_a_source(client)
+    _mock_runner(monkeypatch, _one_utterance_script())
+    provider = _FakeTTSProvider(payload=b"episode")
+    _fake_tts_provider(monkeypatch, provider)
+    assert client.post("/orbits/myorbit/audio").status_code == 200
+    _mock_runner(monkeypatch, {})
+    assert client.post("/orbits/myorbit/audio").status_code == 502
+    assert len(provider.calls) == 1
+    assert client.get("/orbits/myorbit/audio/file").content == b"episode"
+
+
+def test_verbatim_percentage_misinterpreted_as_points_prompts_review_on_reload(client, monkeypatch):
+    _live_env(monkeypatch)
+    quote = "Le taux a augmenté de 2,5 %."
+    claim = "比率上升 2.5 個百分點。"
+    assert client.post("/orbits/myorbit/sources", json={"texts": [quote]}).status_code == 200
+    _mock_runner(monkeypatch, {"text": claim, "citations": [
+        {"source_id": "s1", "locator": "whole", "quote": quote, "answer_span": claim},
+    ]})
+    response = client.post("/orbits/myorbit/ask", json={"question": "翻譯。"})
+    assert response.status_code == 200
+    for a in (response.json(), client.get("/orbits/myorbit").json()["turns"][0]):
+        citation, = a["citations"]
+        assert citation["verified"] and citation["quote_match"]
+        assert citation["claim_review"] == "unit"
+
+
+@pytest.mark.parametrize("reply", ['{"text":"A","text":"B"}', '{"text":"\\ud83d"}', '{"text":"\u200b"}'])
+def test_ambiguous_envelopes_do_not_create_orbit_turns(client, monkeypatch, reply):
+    _live_env(monkeypatch)
+    _add_a_source(client)
+    _mock_runner(monkeypatch, reply)
+    response = client.post("/orbits/myorbit/ask", json={"question": "what?"})
+    assert response.status_code == 502
+    assert not load_orbit("myorbit").turns

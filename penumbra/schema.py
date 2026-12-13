@@ -161,7 +161,7 @@ class Citation(BaseModel):
     """A claimed citation. `source_id`/`locator` MUST be copied verbatim from a marker the model
     actually saw in the corpus blob (see `task.py`'s instructions) — `citations.py` verifies this
     coordinate exists; it does not verify `quote` is genuinely verbatim from that block (the model is
-    INSTRUCTED to copy it exactly — see `instructions.CITATION_RULES` — but nothing checks it; see
+    INSTRUCTED to copy it exactly. Normalized substring matching is separate from support; see
     AGENTS.md invariant 5)."""
 
     source_id: str
@@ -333,6 +333,8 @@ class VerifiedCitation(BaseModel):
 
     citation: Citation
     verified: bool
+    quote_match: bool | None = None
+    claim_review: str | None = None
     reason: str | None = None
 
 

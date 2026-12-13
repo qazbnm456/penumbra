@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -910,7 +910,7 @@ litellm = [
 
 [[package]]
 name = "edge-tts"
-version = "7.2.8"
+version = "7.4.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -918,9 +918,9 @@ dependencies = [
     { name = "tabulate" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3f/60/afbf548b43c78355e03926c6b1fff7500303a2da4d84db9e1324119e21ae/edge_tts-7.2.8.tar.gz", hash = "sha256:fcf185a0d527a0d2d003f9d5841facc1d5e0e7b3b88d5df9c32990402c6b8cd0", size = 27875, upload-time = "2026-03-22T19:57:50.962Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e1/c9/f1320d79a9f39b80604c561dff171a1cd725d99c89a15b24ab98fec85a49/edge_tts-7.4.2.tar.gz", hash = "sha256:5fbb9f94f1bcde2964776cd62640e652a1f8b437e3d1b853e81af252e1136492", size = 55540, upload-time = "2026-11-30T13:16:25.583Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8c/2b/a8cb687b92a2690d2ad171f0c2fd1c8f18690363cca7618bab2bbe4cdf2b/edge_tts-7.2.8-py3-none-any.whl", hash = "sha256:361fe48ce7ef613adbe30f664e3765dd71029c6cb57427279eff8ad6df2eb211", size = 31026, upload-time = "2026-03-22T19:57:49.672Z" },
+    { url = "https://files.pythonhosted.org/packages/99/9c/bb606289e957c132413eaa14e4b35f8a1525c57b9a690abe6c4d871c09c7/edge_tts-7.4.2-py3-none-any.whl", hash = "sha256:af0a696013273e8637d44fa3fc7b261d6a3f00f1a28de6994e053a34037b2953", size = 51420, upload-time = "2026-11-30T13:16:24.488Z" },
 ]
 
 [[package]]
@@ -2417,9 +2417,6 @@ wheels = [
 name = "nvidia-cufft-cu12"
 version = "11.2.1.3"
 source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "nvidia-nvjitlink-cu12" },
-]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/27/94/3266821f65b92b3138631e9c8e7fe1fb513804ac934485a8d05776e1dd43/nvidia_cufft_cu12-11.2.1.3-py3-none-manylinux2014_x86_64.whl", hash = "sha256:f083fc24912aa410be21fa16d157fed2055dab1cc4b6934a0e03cba69eb242b9", size = 211459117, upload-time = "2024-04-03T20:57:40.402Z" },
 ]
@@ -2866,9 +2863,11 @@ wheels = [
 name = "penumbra"
 version = "0.1.0"
 source = { editable = "." }
+default-groups = ["dev", "subscription-sdk"]
 dependencies = [
     { name = "dspy" },
     { name = "edge-tts" },
+    { name = "httpx" },
     { name = "numpy" },
     { name = "onnxruntime" },
     { name = "pillow" },
@@ -2877,6 +2876,7 @@ dependencies = [
     { name = "pytesseract" },
     { name = "rapidocr" },
     { name = "rlm-harness", extra = ["litellm", "memory-vectors"] },
+    { name = "tiktoken" },
     { name = "trafilatura" },
     { name = "yt-dlp" },
     { name = "zhconv" },
@@ -2914,8 +2914,9 @@ requires-dist = [
     { name = "chatterbox-tts", marker = "python_full_version >= '3.13' and extra == 'chatterbox'", specifier = ">=0.1.7" },
     { name = "claude-agent-sdk", marker = "extra == 'subscription'", specifier = ">=0.1.61" },
     { name = "dspy", specifier = ">=3.5.0,<3.6" },
-    { name = "edge-tts", specifier = ">=7.2.8" },
+    { name = "edge-tts", specifier = ">=7.4.2" },
     { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.27" },
     { name = "numba", marker = "python_full_version >= '3.13' and extra == 'chatterbox'", specifier = ">=0.61" },
     { name = "numpy", specifier = ">=2" },
     { name = "numpy", marker = "python_full_version >= '3.13' and extra == 'chatterbox'", specifier = ">=2" },
@@ -2926,9 +2927,10 @@ requires-dist = [
     { name = "pytesseract", specifier = ">=0.3.10" },
     { name = "python-multipart", marker = "extra == 'api'", specifier = ">=0.0.9" },
     { name = "rapidocr", specifier = ">=3.9" },
-    { name = "rlm-harness", extras = ["memory-vectors", "litellm"], specifier = "==2.0.0" },
+    { name = "rlm-harness", extras = ["litellm", "memory-vectors"], specifier = ">=2.2.1" },
     { name = "setuptools", marker = "python_full_version >= '3.13' and extra == 'chatterbox'", specifier = "<82" },
     { name = "soundfile", marker = "python_full_version >= '3.13' and extra == 'chatterbox'", specifier = ">=0.12" },
+    { name = "tiktoken", specifier = ">=0.7" },
     { name = "trafilatura", specifier = ">=1.12" },
     { name = "uvicorn", marker = "extra == 'api'", specifier = ">=0.30" },
     { name = "yt-dlp", specifier = ">=2024.1" },
@@ -3847,15 +3849,15 @@ wheels = [
 
 [[package]]
 name = "rlm-harness"
-version = "2.0.0"
+version = "2.2.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "dspy" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/bf/d3/a29627582d1a22dffa0da94496e960793530fd7ae889f62bfa5287972b51/rlm_harness-2.0.0.tar.gz", hash = "sha256:71038eb729dc04214beb683d58064d1672b3149386750d38311dfaa8261787a4", size = 1266631, upload-time = "2026-11-18T02:43:02.211Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/07/e3/b286068910f7a0550a736746feed17db9023d8cd65f8a7be55ab91edc1b6/rlm_harness-2.2.1.tar.gz", hash = "sha256:1093909c4cf9dec4d7ec7c492b47bc2382efab96c78b588832a98f35f42a0c64", size = 1307518, upload-time = "2026-12-13T08:05:18.985Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8b/a7/5d676c7f85d5d94937ad20d7a9a7498ae12c94c20b4e346005129dddd1f6/rlm_harness-2.0.0-py3-none-any.whl", hash = "sha256:379d07b65df9feb339f56d952857280aec5634dc611b0a5803033fe57333d174", size = 527548, upload-time = "2026-11-18T02:42:59.949Z" },
+    { url = "https://files.pythonhosted.org/packages/fc/1c/f666eb8e998a803fdb2546d7ee8ac304f5929c751c526a34c6444ce350e3/rlm_harness-2.2.1-py3-none-any.whl", hash = "sha256:a3b0f451ba41fde4f19a213063ba6062e1202574bcc4b595e65444dc17f89640", size = 553007, upload-time = "2026-12-13T08:05:17.184Z" },
 ]
 
 [package.optional-dependencies]

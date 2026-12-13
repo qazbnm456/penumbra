@@ -1,0 +1,238 @@
+"""Real planner trace through Penumbra's SFT selection. No model service or training data."""
+
+import json
+from collections import Counter
+
+import pytest
+from rlm_harness import RLMConfig, run_corrections, runtime
+from rlm_harness.dataset import export_sft_turns
+from rlm_harness.testing import ScriptedInterpreter, scripted_lm, submit
+from rlm_harness.trace import TraceRecorder, group_by_run, load_events
+
+from penumbra.quality import IncompleteOutput, traced_result
+from penumbra.schema import FAQ, Answer, KeyInsight, PodcastScript, Summary, Timeline
+from penumbra.sft import clean_sft_turns, main
+from penumbra.task import AnswerQuestion
+
+
+def run_task(path, answer, *, extract=False, wrap=False, code="print(1)"):
+    lm = scripted_lm([
+        {"reasoning": "Read", "code": code},
+        {"answer": answer} if extract else {"reasoning": "Submit", "code": "SUBMIT(answer=value)"},
+    ])
+    if wrap:
+        fmt = lm._format_answer_fields
+        lm._format_answer_fields = lambda fields: (
+            '"plan": "Read", "code": "print(1)"' if fields.get("code") == "print(1)" else fmt(fields)
+        )
+    runtime.configure(
+        RLMConfig(main_model="x", sub_model="x", max_iterations=1 if extract else 2, observe=False),
+        main_lm=lm, sub_lm=lm,
+    )
+    task = AnswerQuestion(interpreter=ScriptedInterpreter(["1", submit({"answer": answer})]))
+    with TraceRecorder(str(path), run_id="test"):
+        return task.run(sources="[[SRC:s1|whole]]\nRed.", question="Color?", output_language="English",
+                        conversation_history="")
+
+
+@pytest.mark.parametrize("extract", [False, True])
+def test_clean_round_trip_and_private_export(tmp_path, extract):
+    path = tmp_path / "trace.jsonl"
+    run_task(path, {"text": "Red."}, extract=extract)
+    runs = group_by_run(load_events(str(path)))
+    expected = export_sft_turns(runs, render="adapter", custom_types={"Answer": Answer})
+    assert len(expected) == 2
+    counts = Counter()
+    rows = list(clean_sft_turns(runs, counts=counts))
+    assert rows == expected, (counts, [r["assistant"] for r in expected])
+    assert not list(clean_sft_turns(runs, exclude_runs={"test"}))
+    single = tmp_path / "reviewed.jsonl"
+    main([str(path), "--exclude-turn", "test", "0", expected[-1]["kind"], "1", "--output", str(single)])
+    assert json.loads(single.read_text()) == expected[0]
+    output = tmp_path / "private.jsonl"
+    with pytest.raises(SystemExit):
+        main([str(path), "--exclude-turn", "test", "0", "action", "99", "--output", str(output)])
+    assert not output.exists()
+    main([str(path), "--output", str(output)])
+    assert not output.stat().st_mode & 0o077
+    assert [json.loads(line) for line in output.read_text().splitlines()] == expected
+    with pytest.raises(FileExistsError):
+        main([str(path), "--output", str(output)])
+    other = tmp_path / "duplicate.jsonl"
+    with pytest.raises(ValueError, match="Duplicate"):
+        main([str(path), str(path), "--output", str(other)])
+    assert not other.exists()
+
+
+def test_followups_preserve_original_result_and_exclude_artifact(tmp_path):
+    path = tmp_path / "trace.jsonl"
+    result = run_task(path, {"text": "Red.", "follow_ups": ["Which?", "Which?"]})
+    assert result.follow_ups == ["Which?"]
+    events = load_events(str(path))
+    assert next(e["payload"] for e in events if e["type"] == "result")["output"]["follow_ups"] == [
+        "Which?", "Which?",
+    ]
+    assert not any(e["type"] == "penumbra_sft" for e in events)
+    facts = run_corrections(events)
+    assert facts["known"] and [c["completed"] for c in facts["checks"]] == [False, True]
+    assert facts["corrections"] == [{
+        "actor": "application", "kind": "content_change", "reason": "follow_ups", "applied": True,
+        "artifact": "answer.follow_ups", "scope": "artifact", "source": "recorded",
+    }]
+    assert not list(clean_sft_turns(group_by_run(events)))
+
+
+@pytest.mark.parametrize("model,fields,change", [
+    (Answer, {"text": "Red. [[C:s1]]"}, "display_markers"),
+    (Summary, {"text": "紅色,藍色"}, "display_polish"),
+    (FAQ, {"items": [{"question": "Color?", "answer": " Red."}]}, "display_polish"),
+    (Timeline, {"events": [{"when": "Now", "description": "Red. [[SRC:s1|whole]]"}]}, "display_markers"),
+    (KeyInsight, {"text": "Red.", "citations": [
+        {"source_id": "s1", "locator": "whole", "quote": "Red.", "answer_span": "Blue."},
+    ]}, "display_span"),
+    (PodcastScript, {"utterances": [{"speaker": "host_a", "text": "Red. [[C:s1]]"}]}, "display_markers"),
+])
+def test_display_projection_is_not_written_back_or_copied_into_flags(tmp_path, model, fields, change):
+    path = str(tmp_path / "trace.jsonl")
+    value = model.model_validate(fields)
+    original = value.model_dump()
+    with TraceRecorder(path, run_id="test"):
+        assert traced_result(value, artifact="test").model_dump() == original
+    assert run_corrections(load_events(path))["corrections"] == [{
+        "actor": "application", "kind": "display_normalization", "reason": change, "applied": False,
+        "artifact": "test", "scope": "artifact", "source": "recorded",
+        "detail": {"stage": "display_projection", "would_change": True},
+    }]
+
+
+def test_rejected_extract_cannot_be_mistaken_for_success(tmp_path):
+    path = str(tmp_path / "trace.jsonl")
+    with TraceRecorder(path, run_id="test"), pytest.raises(IncompleteOutput):
+        traced_result(Answer(text="Auto-closed"), artifact="answer", broken=True)
+    events = load_events(path)
+    facts = run_corrections(events)
+    assert [c["completed"] for c in facts["checks"]] == [False]
+    assert facts["corrections"][0]["kind"] == "output_rejection"
+    assert facts["corrections"][0]["applied"] is False
+    assert not list(clean_sft_turns(group_by_run(events)))
+
+
+@pytest.mark.parametrize("change,reason", [
+    ({"parse_wrapped": True}, "parse_wrapped"),
+    ({"completion": None}, "rendered"),
+    ({"messages_sha256": None}, "unverified"),
+    ({"messages_sha256": "wrong"}, "unverified"),
+    ({"completion": '{"plan":"Read","code":"print( 1 )"}'}, "code_reformatted"),
+    ({"completion": '{"code":"print(1)'}, "nonstandard_json"),
+])
+def test_turn_exclusion_keeps_sibling_with_its_original_history(tmp_path, change, reason):
+    path = tmp_path / "trace.jsonl"
+    run_task(path, {"text": "Red."})
+    events = load_events(str(path))
+    next(e["payload"] for e in events if e["type"] == "main_step").update(change)
+    runs = group_by_run(events)
+    raw = export_sft_turns(runs, render="adapter")
+    counts = Counter()
+    assert list(clean_sft_turns(runs, counts=counts)) == raw[1:]
+    assert counts == {"turns/" + reason: 1, "turns/kept": 1}
+
+
+def insert_before_end(events, *extra):
+    return [dict(e, step_id=i, run_id="test") for i, e in enumerate([*events[:-1], *extra, events[-1]])]
+
+
+def test_legacy_reader_requires_positive_coverage_and_skips_failed_validation(tmp_path):
+    path = tmp_path / "trace.jsonl"
+    run_task(path, {"text": "Red."})
+    events = [e for e in load_events(str(path)) if e["type"] != "correction_check"]
+    events[0]["payload"].pop("provenance")
+    for event in events:
+        event["payload"].pop("call_key", None)
+    marker = {"type": "penumbra_sft", "payload": {"version": 1, "changes": []}}
+    clean = insert_before_end(events, marker)
+    rows = list(clean_sft_turns({"test": clean}))
+    assert len(rows) == 2 and not rows[0]["provenance"]["known"]
+    tool = {"type": "tool_call", "payload": {"tool": "validate_answer", "ok": False}}
+    counts = Counter()
+    assert not list(clean_sft_turns({"test": insert_before_end(clean, tool)}, counts=counts))
+    assert counts == {"runs/validator_feedback": 1}
+    for sample in (insert_before_end(events), clean[:-1], insert_before_end(clean, marker), clean + clean):
+        assert not list(clean_sft_turns({"test": sample}))
+    marker["payload"]["changes"] = ["display_span"]
+    assert not list(clean_sft_turns({"test": clean}))
+
+
+def test_new_writer_requires_our_completed_check_even_with_a_legacy_marker(tmp_path):
+    path = tmp_path / "trace.jsonl"
+    run_task(path, {"text": "Red."})
+    events = load_events(str(path))
+    start, end = [e for e in events if e["type"] == "correction_check"]
+    bare = [e for e in events if e["type"] != "correction_check"]
+    marker = {"type": "penumbra_sft", "payload": {"version": 1, "changes": []}}
+    unrelated = dict(end, payload=dict(end["payload"], artifact="other"))
+    for additions in ([], [marker], [start], [start, unrelated], [start, end, start], [end, end]):
+        assert not list(clean_sft_turns({"test": insert_before_end(bare, *additions)}))
+    events[-1]["payload"]["ok"] = False
+    assert not list(clean_sft_turns({"test": events}))
+
+
+def test_attempt_and_call_identity_ignore_unrelated_attempts(tmp_path):
+    path = tmp_path / "trace.jsonl"
+    run_task(path, {"text": "Red."})
+    events = load_events(str(path))
+    payload = {"actor": "application", "kind": "content_change", "applied": True, "reason": "edited",
+               "attempt": 4, "scope": "turn", "call_key": "action:0", "role": "action"}
+
+    def selected(**overrides):
+        correction = {"type": "correction", "payload": {**payload, **overrides}}
+        return list(clean_sft_turns({"test": insert_before_end(events, correction)}))
+
+    rows = selected()
+    assert len(rows) == 2 and rows[0]["provenance"]["other_attempts"][0]["attempt"] == 4
+    assert [r["turn"] for r in selected(attempt=0)] == [1]
+    assert not selected(attempt=0, call_key="action:99")
+    assert not selected(scope="attempt", attempt=0)
+    assert not selected(scope="run")
+    assert not selected(scope="artifact", applied=False, kind="display_normalization")
+
+
+def test_kit_marks_a_real_braceless_reply_before_filtering(tmp_path):
+    path = tmp_path / "wrapped.jsonl"
+    run_task(path, {"text": "Red."}, wrap=True)
+    events = load_events(str(path))
+    steps = [e["payload"] for e in events if e["type"] == "main_step"]
+    assert [p.get("parse_wrapped") for p in steps] == [True, None]
+    counts = Counter()
+    rows = list(clean_sft_turns(group_by_run(events), counts=counts))
+    assert counts == {"turns/parse_wrapped": 1, "turns/kept": 1}
+    assert [r["turn"] for r in rows] == [1]
+
+
+@pytest.mark.parametrize("code,reason", [
+    ("print(1)\n", None),
+    (" \t\nprint(1)\r\n ", None),
+    ("```python\nprint(1)\n```", "code_fence_strip"),
+    ("Explanation\n```python\nprint(1)\n```", "code_fence_extract"),
+    ("```python\nprint(1)\n```\n```python\nprint(2)\n```", "code_fence_extract"),
+    ('example = """```python\nprint(1)\n```\n"""', "code_fence_extract"),
+])
+def test_sft_compares_executed_code_but_keeps_original_completion(tmp_path, code, reason):
+    path = tmp_path / "trace.jsonl"
+    run_task(path, {"text": "Red."}, code=code)
+    events = load_events(str(path))
+    action = next(e["payload"] for e in events if e["type"] == "main_step")
+    assert action["code_raw"] == code and action["code"] == "print(1)"
+    runs = group_by_run(events)
+    raw = export_sft_turns(runs, render="adapter")
+    assert json.loads(raw[0]["assistant"]["content"])["code"] == code
+    assert all(r["verified"] for r in raw)
+    counts = Counter()
+    kept = list(clean_sft_turns(runs, counts=counts))
+    if reason:
+        assert raw[0]["provenance"]["turn"][0]["reason"] == reason
+        assert kept == raw[1:]
+        assert counts == {"turns/" + reason: 1, "turns/kept": 1}
+    else:
+        assert raw[0]["provenance"]["turn"] == []
+        assert kept == raw
+        assert counts == {"turns/kept": 2}

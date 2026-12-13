@@ -227,6 +227,92 @@ def budget_summary(events: list[dict]) -> dict | None:
     }
 
 
+def _planner_records(payload: dict) -> list[dict]:
+    usage = payload.get("usage")
+    if not isinstance(usage, dict):
+        return []
+    return [
+        record for records in usage.values() if isinstance(records, list)
+        for record in records if isinstance(record, dict)
+    ]
+
+
+def _input_tokens(record: dict) -> int | None:
+    value = record.get("prompt_tokens")
+    return value if type(value) is int and value > 0 else None
+
+
+def context_summary(events: list[dict]) -> dict | None:
+    """Only planner calls carry a view. A sub-call can have an entirely different context window."""
+    plan = {}
+    prompts = []
+    cached = []
+    completions = []
+    calls = changed = recalls = failed_recalls = extracts = unmeasured = 0
+    policy = None
+    for event in events:
+        kind = event.get("type")
+        payload = event.get("payload")
+        if not isinstance(payload, dict):
+            continue
+        if kind == "run_start":
+            meta = payload.get("meta")
+            if isinstance(meta, dict) and isinstance(meta.get("history"), dict):
+                plan = meta["history"]
+        elif kind == "rlm_setup":
+            view = payload.get("history_view")
+            policy = view.get("name") if isinstance(view, dict) else "full"
+        elif kind == "tool_call" and payload.get("tool") == "read_iteration":
+            recalls += 1
+            failed_recalls += payload.get("ok") is False
+        elif kind in ("main_step", "extract"):
+            calls += 1
+            extracts += kind == "extract"
+            changed += isinstance(payload.get("view"), list)
+            records = _planner_records(payload)
+            unmeasured += not records or any(_input_tokens(r) is None for r in records)
+            for record in records:
+                tokens = _input_tokens(record)
+                if tokens is not None:
+                    prompts.append(tokens)
+                    details = record.get("prompt_tokens_details")
+                    if isinstance(details, dict):
+                        hits = details.get("cached_tokens")
+                        if type(hits) is int and 0 <= hits <= tokens:
+                            cached.append(hits)
+                output = record.get("completion_tokens")
+                if type(output) is int and output >= 0:
+                    completions.append(output)
+    if not plan and not policy and not prompts:
+        return None
+
+    def limit(key: str) -> int | None:
+        n = plan.get(key)
+        return n if type(n) is int and n > 0 else None
+
+    mode = plan.get("mode") or policy
+    peak = max(prompts, default=None)
+    window = limit("window")
+    return {
+        "mode": mode if isinstance(mode, str) else None,
+        "reason": plan.get("reason") if isinstance(plan.get("reason"), str) else None,
+        "window": window,
+        "reserve": limit("reserve"),
+        "target": limit("target"),
+        "peak": peak,
+        "ratio": round(peak / window, 4) if peak and window else None,
+        "input_tokens": sum(prompts) if prompts else None,
+        "completion_tokens": sum(completions) if completions else None,
+        "cached_tokens": sum(cached) if cached and not unmeasured and len(cached) == len(prompts) else None,
+        "calls": calls,
+        "unmeasured": unmeasured,
+        "changed": changed,
+        "recalls": recalls,
+        "failed_recalls": failed_recalls,
+        "extracts": extracts,
+    }
+
+
 def build_trajectory(events: list[dict]) -> dict:
     """`{started_at, total_s, ok, error, timing_note, per_turn_timing, initial, iterations,
     timeline}` for one run's trace events.
@@ -280,6 +366,8 @@ def build_trajectory(events: list[dict]) -> dict:
         iterations.append(
             {
                 "turn": payload.get("turn"),
+                "input_peak": max(filter(None, map(_input_tokens, _planner_records(payload))), default=None),
+                "history_changed": isinstance(payload.get("view"), list),
                 "reasoning": _preview(payload.get("reasoning")),
                 "code": _preview(payload.get("code")),
                 "output": _preview(payload.get("output")),
@@ -380,4 +468,5 @@ def build_trajectory(events: list[dict]) -> dict:
         # `None` when the trace predates rlm-harness 1.10.0 — the drawer must say "not recorded",
         # never "no truncation".
         "budget": budget_summary(events),
+        "context": context_summary(events),
     }

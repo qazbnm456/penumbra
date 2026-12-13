@@ -191,3 +191,32 @@ def test_kill_tree_treats_an_exited_process_as_success():
     done = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
     done.wait()
     runner.kill_tree(done.pid)  # must not raise
+
+
+@pytest.mark.parametrize("response", ["null", "[]", '{"ok":true}', '{"ok":1,"result":{}}'])
+def test_incomplete_worker_envelope_is_a_run_error(response):
+    async def run_once():
+        run = await _spawn(f"print({response!r})")
+        with pytest.raises(runner.RunError, match="Incomplete worker response"):
+            await runner.wait_result(run)
+
+    asyncio.run(run_once())
+
+
+def test_explicit_null_language_is_a_successful_worker_reply():
+    async def run_once():
+        run = await _spawn("""print('{"ok":true,"result":null}')""")
+        assert await runner.wait_result(run) is None
+
+    asyncio.run(run_once())
+
+
+@pytest.mark.parametrize("value", [b'"\xff"', b'{"n":1,"n":2}', b'NaN', b'1e400'])
+def test_worker_rejects_lossy_decoding_and_ambiguous_results(value):
+    async def run_once():
+        data = b'{"ok":true,"result":' + value + b'}'
+        run = await _spawn(f"import sys; sys.stdout.buffer.write({data!r})")
+        with pytest.raises(runner.RunError, match="not valid JSON"):
+            await runner.wait_result(run)
+
+    asyncio.run(run_once())

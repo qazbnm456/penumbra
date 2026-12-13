@@ -97,6 +97,51 @@ export PN_SUB_MODEL=claude-agent-sdk/claude-fable-5   # or leave unset to inheri
 
 A role on that path ignores `PN_API_KEY` and `PN_BASE_URL`, and mixing is fine: one role on the subscription, the other on a proxy. `ClaudeAgentLM` refuses to start when `ANTHROPIC_API_KEY` is set, because the Claude Code CLI silently prefers that key over subscription OAuth and would bill API credit instead (invariant 35).
 
+The Trajectory drawer reports peak planner input and context use when available. History stays
+complete by default. See [planner history](scripts/planner-history.md) for automatic limits,
+manual budgets and an offline benchmark.
+
+## Selecting training examples from traces
+
+Use the Penumbra filter when you want unmodified planner targets. Run it locally on the JSONL
+traces from the CLI or desktop worker. The output contains model inputs and may include source
+text. Keep it private. A count-only run writes no examples.
+
+```sh
+uv run python -m penumbra.sft traces/*.jsonl
+uv run python -m penumbra.sft traces/*.jsonl --output training.jsonl
+```
+
+For manual exclusions, add `--exclude-run RUN_ID` or `--exclude-turn RUN_ID 0 action 3`.
+The latter skips the target for attempt 0, action turn 3. Use the actual attempt, kind
+(`action` or `extract`) and turn from the adapter record. Repeat the flags as needed.
+An unmatched exclusion, duplicate run ID across files or existing output file stops publication.
+External edits cannot be detected automatically. Retain your exclusions for later exports.
+
+The six grounded tasks use `rlm-harness` 2.2.1 correction provenance. A pair of
+`correction_check` events marks the start and completion of the application check on
+`penumbra.grounded_output`. A kit version alone cannot establish coverage. A `correction`
+records a stable reason without copying the text. Follow-up cleanup changes the returned
+answer. Display projections report what would change without editing the original result.
+
+Validation feedback is attributed by attempt and `call_key`. The filter drops the target
+that triggered feedback, preserving later eligible self-corrections. A correction scoped to
+an attempt excludes that attempt. Failed attempts do not disqualify a different attempt.
+Run or artifact corrections (including display projections) still exclude the entire run
+because SUBMIT can reuse earlier variables. The filter rejects failed, incomplete, unmarked
+and ambiguous runs. For pre-2.2 traces with a version 1 `penumbra_sft` marker, the old
+rule still excludes the whole run on validation failure. The filter does not certify facts.
+
+For eligible runs the filter first reconstructs the full requests with the kit's
+`export_sft_turns(render="adapter")`. Targets require `verified=True`, a nonempty original
+completion and no `parse_wrapped`. Leading and trailing code whitespace is allowed and
+preserved in the target. Both `code_fence_strip` (outer fences) and `code_fence_extract`
+(a block extracted from other content) exclude the turn. The filter also rejects nonstandard
+JSON wrappers. Re-export 2.2.0 datasets from the original traces with the same manual exclusions
+and a new output filename. A rejected target can still appear in the history
+of a retained call. To remove all exposure to a run, exclude the entire run.
+Direct kit exports and the history benchmark remain unfiltered.
+
 ## The command line
 
 ```bash
@@ -115,7 +160,22 @@ uv run penumbra ask "and what about Y?" --orbit research   # no --source needed 
 uv run penumbra ask "add this too" --source ./more.txt --orbit research   # extends it
 ```
 
-Every answer carries citations made of a `source_id` and a `locator` (a page number, or the whole document, depending on the source type). Each one is checked to resolve to real text in the orbit, and one that does not resolve is marked unverified rather than dropped or trusted. Verification proves the coordinate exists, not that the quote supports the claim (invariant 5). Earlier turns help the model understand a follow-up question but are never a source of facts, so every citation in every answer is re-verified against the current sources.
+Each citation names a source and a block. `verified` tells you whether the coordinate still
+resolves. The separate `quote_match` flag checks whether the quoted words appear there after
+normalizing Unicode (NFC), whitespace, curly quotes and U+FFFE from PDF extraction. A missing
+coordinate leaves that flag unknown. An answer may have no citations when the sources lack
+the requested information.
+
+A separate `claim_review` hint can flag a change in sign, units, direction, limits, negation,
+certainty, causality or time period. For example, a passage about March alone cannot establish
+whether a building is open today. Compare the wording in References even when no warning appears.
+The [multilingual checks](scripts/multilingual-quality.md) describe the cases and limits.
+Earlier turns provide context for follow-ups. Every saved citation is checked again on read.
+
+If the model returns an incomplete answer, the app keeps the previous turn or episode. Use
+**Edit question** to narrow the request or **Try again** for another model run. If the server's
+reply arrives cut off, the app looks for a saved answer with the same run ID before offering a retry.
+The history lookup does not call the model.
 
 A source that matches a prompt-injection pattern (`injection_scan.py`) still answers normally. The flag belongs to the source, not the answer: the CLI prints it, the API returns it on each source, and the web UI shows an amber warning chip on the Sources row and a line in the source viewer.
 

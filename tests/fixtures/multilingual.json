@@ -1,0 +1,22 @@
+[
+  ["en","North Hall did not reopen in March.","北館三月沒有重新開放。","北館三月已重新開放。","negation"],
+  ["ja","南館はまだ開館していない。","南館尚未開放。","南館已經開放。","negation"],
+  ["de","Der neue Lesesaal wurde nicht eröffnet.","新閱覽室沒有開放。","新閱覽室已開放。","negation"],
+  ["fr","Le taux a augmenté de 2,5 %.","比率上升 2.5%。","比率下降 2.5%。","direction"],
+  ["es","Las visitas disminuyeron un 12 %.","參觀次數下降了 12%。","參觀次數上升了 12%。","direction"],
+  ["ko","방문객 수는 8% 증가했다.","參觀人數增長 8%。","參觀人數減少 8%。","direction"],
+  ["ar","انخفضت النسبة بنسبة ١٢٫٥٪.","比率下降了 12.5%。","比率下降了 15.2%。","number"],
+  ["pt","A distância medida foi de 3,5 km.","測量距離為 3.5 公里。","測量距離為 3.5 公尺。","unit"],
+  ["zh-Hant","北館最多容納 80 人。","North Hall holds at most 80 people.","North Hall holds at least 80 people.","bound"],
+  ["zh-Hans","新增座位不少于 40 个。","至少新增 40 個座位。","最多新增 40 個座位。","bound"],
+  ["it","Il museo potrebbe riaprire nel 2028.","博物館可能於 2028 年重新開放。","博物館已於 2028 年重新開放。","certainty"],
+  ["ru","Открытие запланировано на 2029 год.","預計於 2029 年開放。","已於 2029 年開放。","certainty"],
+  ["hi","पुस्तकालय में ४२ पुस्तकें हैं।","圖書館有 42 本書。","圖書館有 24 本書。","number"],
+  ["en","The group found a correlation between shade and attendance.","遮蔭與出席率有相關性。","遮蔭導致出席率改變。","causality"],
+  ["en","The proportion rose by 4 percentage points.","比例上升了 4 個百分點。","比例上升了 4%。","unit"],
+  ["ja","気温は−５°Cだった。","溫度是零下 5°C。","溫度是 5°C。","number"],
+  ["fr","L’ouverture est prévue en 2030.","預計 2030 年開放。","已於 2030 年開放。","certainty"],
+  ["en","Fewer than 20 tickets were sold.","售出的票少於 20 張。","售出的票超過 20 張。","bound"],
+  ["es","La muestra no confirmó la hipótesis.","樣本未證實假設。","樣本證實了假設。","negation"],
+  ["en","The archive may contain a first edition.","館藏可能有初版。","館藏確實有初版。","certainty"]
+]

@@ -18,14 +18,29 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+import dspy
 import zhconv.zhconv as _zh
+from dspy.utils.callback import BaseCallback
 from rlm_harness import (
     RLMTask,
     load_skills_as_tools,
+    record_correction,
     record_tool_call,
     render_skills_manifest,
 )
 from rlm_harness.tools.validation import make_schema_validator
+
+from .model_json import parse, parse_extract
+from .quality import (
+    IncompleteOutput,
+    QuoteChecker,
+    check_result,
+    evidence_issue,
+    incomplete,
+    model_format_error,
+    quote_checker,
+    traced_result,
+)
 
 #: This package's own recorded craft and measured failure modes, shipped INSIDE the wheel for the
 #: same packaging reason the web assets are (`packages = ["penumbra"]`, invariant 29): a
@@ -395,6 +410,7 @@ def make_grounded_validator(
     script: Callable[[], str | None] | None = None,
     *,
     field: str = "<the output field>",
+    matches: Callable[[], QuoteChecker | None] | None = None,
 ) -> Callable[[str], str]:
     """`rlm_harness`'s schema validator PLUS a check the schema cannot express: no `[[SRC:...]]`
     marker anywhere in the model's own prose.
@@ -430,13 +446,18 @@ def make_grounded_validator(
     # Three gives fix, verify, and one more fix; the budget cost is at most three planner turns
     # against `max_iterations=25`, and the run still can never be held hostage.
     script_reports = 0
+    evidence_reports = 0
 
     def validate(data_json_str: str) -> str:
         """Check a draft JSON string from code: the output schema, and that no `[[SRC:...]]`
         marker appears in your own prose. Read what it returns, then on a LATER turn pass the
         same value to SUBMIT from code. Never reply with the JSON itself."""
         started = time.perf_counter()
-        verdict = _validate(data_json_str)
+        reason, verdict = _validate(data_json_str)
+        if reason:
+            record_correction(
+                actor="validator", kind="validation_feedback", reason=reason, applied=False, scope="turn",
+            )
         # `record_tool_call` is OPT-IN — every tool wrapper calls it or the event does not exist.
         # This one did not, so `tool_call` events were never written, the Trajectory drawer's
         # timeline was empty on EVERY run, and its empty state said "this run called no tools"
@@ -464,18 +485,32 @@ def make_grounded_validator(
         # sentence that claimed otherwise was the defect.
         record_tool_call(
             validate.__name__,
-            args={"chars": len(data_json_str)},
-            ok=not verdict.startswith("Validation failed"),
+            args={"chars": len(data_json_str) if isinstance(data_json_str, str) else 0},
+            ok=reason is None,
             result=verdict[:_VERDICT_CHARS],
             duration_s=time.perf_counter() - started,
         )
         return verdict
 
-    def _validate(data_json_str: str) -> str:
+    def _validate(data_json_str: str) -> tuple[str | None, str]:
+        if not isinstance(data_json_str, str):
+            return "invalid_json", "Validation failed: pass json.dumps(draft) as one JSON string."
+        try:
+            parse(data_json_str)
+        except (ValueError, RecursionError):
+            return "invalid_json", (
+                "Validation failed: incomplete, duplicate or malformed JSON. Keep one Python dict, "
+                "finish missing fields in smaller steps, then validate json.dumps(draft) again. "
+                "Do not submit a partial object."
+            )
         verdict = schema_check(data_json_str)
         if verdict.startswith("Validation failed"):
-            return verdict
-        offenders = _marker_offenders(model.model_validate_json(data_json_str))
+            return "schema", verdict
+        draft = model.model_validate_json(data_json_str)
+        problem = incomplete(draft)
+        if problem:
+            return "incomplete", "Validation failed: " + problem
+        offenders = _marker_offenders(draft)
         if offenders:
             # The advice has to differ by WHERE the marker is. "put it in the citations entry" is a
             # dead end when the offender IS a citation field, and a model that loops on impossible
@@ -493,7 +528,7 @@ def make_grounded_validator(
                 )
             where = ", ".join(offenders)
             verb = "contains" if len(offenders) == 1 else "contain"
-            return (
+            return "citation_marker", (
                 f"Validation failed: {where} {verb} a [[SRC:...]] marker. A marker is a coordinate "
                 f"for the interface, not a citation and not something a reader or a listener should "
                 f"ever see — {advice}."
@@ -502,7 +537,7 @@ def make_grounded_validator(
         if known:
             wrong = [
                 (path, coord)
-                for path, coord in _cited_coordinates(model.model_validate_json(data_json_str))
+                for path, coord in _cited_coordinates(draft)
                 if coord not in known
             ]
             if wrong:
@@ -511,7 +546,7 @@ def make_grounded_validator(
                 # and a rejection that just says "wrong" invites it to invent a different sentence.
                 sample = sorted(known)[:4]
                 listed = "; ".join(f"{path} -> {coord!r}" for path, coord in wrong[:5])
-                return (
+                return "citation_coordinate", (
                     f"Validation failed: {len(wrong)} citation(s) point at a coordinate that does "
                     f"not exist in `sources` — {listed}. A `source_id`/`locator` pair is COPIED from "
                     f"a `[[SRC:<source_id>|<locator>]]` marker you actually found in `sources`, "
@@ -519,12 +554,19 @@ def make_grounded_validator(
                     f"like: {', '.join(repr(s) for s in sample)}. Search `sources` for the marker "
                     f"that precedes the block you are citing and copy both parts of it verbatim."
                 )
+        # Give the planner a chance to repair evidence without looping over PDF layout.
+        nonlocal evidence_reports
+        if known and matches and evidence_reports < 2 and (checker := matches()) is not None:
+            problem = evidence_issue(draft, checker)
+            if problem:
+                evidence_reports += 1
+                return "evidence", "Validation failed: " + problem
         nonlocal script_reports
         family = script() if script else None
         if family and script_reports < _SCRIPT_REPORT_LIMIT:
             wrong = _wrong_script_chars(family)
             offenders = _actionable(
-                _script_offenders(model.model_validate_json(data_json_str), wrong, family)
+                _script_offenders(draft, wrong, family)
             )
             if offenders:
                 script_reports += 1
@@ -535,7 +577,7 @@ def make_grounded_validator(
                 # holding four wrong characters used to be reported as "4 field(s)".
                 fields = len({path for path, _, _ in offenders})
                 where = "field" if fields == 1 else "fields"
-                return (
+                return "script", (
                     f"Validation failed: {len(offenders)} character(s) across {fields} {where} "
                     f"belong to the wrong "
                     f"script for {want} Chinese — {listed}{more}. Rewrite each in {want} and "
@@ -553,7 +595,7 @@ def make_grounded_validator(
                 f"Validation successful. On your NEXT turn call SUBMIT({field}=<this value>) from "
                 f"code. Do not reply with the JSON itself."
             )
-        return verdict
+        return None, verdict
 
     validate.__name__ = f"validate_{model.__name__.lower()}"
     validate.__qualname__ = validate.__name__
@@ -602,6 +644,41 @@ def apply_skills(task: Any, skills_dir: str | None) -> None:
     task.instructions = manifest + "\n</available_skills>\n\n" + type(task).instructions
 
 
+class _ExtractGuard(BaseCallback):
+    """DSPy may repair an unterminated string before any Pydantic validator sees it.
+
+    Watch only the final extract signature. An action can fail to parse and recover on the
+    next turn. Nested adapter callbacks see the same parse, so keep a flag, never a count
+    or a copy of the completion. A new planner attempt supersedes the previous extraction.
+    """
+
+    def __init__(self, field: str, model):
+        self.model = model
+        self.field = field
+        self.broken = False
+
+    def on_adapter_parse_start(self, call_id, instance, inputs):
+        signature = inputs.get("signature")
+        fields = getattr(signature, "output_fields", {})
+        if "code" in fields:
+            self.broken = False
+        if self.field not in fields or "repl_history" not in getattr(signature, "input_fields", {}):
+            return
+        raw = inputs.get("completion")
+        # XMLAdapter is a ChatAdapter subclass, but has a separate native XML parser.
+        if isinstance(instance, dspy.XMLAdapter):
+            return
+        if not isinstance(raw, str) or not isinstance(instance, dspy.ChatAdapter):
+            return
+        try:
+            payload = parse_extract(raw, self.field, chat=not isinstance(instance, dspy.JSONAdapter))
+            check_result(self.model.model_validate(payload))
+        except (KeyError, TypeError, ValueError, RecursionError):
+            self.broken = True
+        else:
+            self.broken = False
+
+
 class GroundedTask(RLMTask):
     """The shape all SIX citation-grounded tasks share: skills by injection, and a pre-SUBMIT
     validator that can see the corpus THIS run was given.
@@ -623,10 +700,11 @@ class GroundedTask(RLMTask):
     def __init__(self, *, skills_dir: str | None = SKILLS_DIR, **kw: Any) -> None:
         self._coordinates: set[str] = set()
         self._script: str | None = None
+        self._matches = None
         self.tools = [
             make_grounded_validator(
                 self.output_model, lambda: self._coordinates, lambda: self._script,
-                field=self.output_field,
+                field=self.output_field, matches=lambda: self._matches,
             )
         ]
         apply_skills(self, skills_dir)
@@ -647,6 +725,7 @@ class GroundedTask(RLMTask):
         guard that silently stops checking is the failure mode invariant 66 already records.
         """
         self._coordinates = coordinates_in(inputs.get("sources", "") or "")
+        self._matches = quote_checker(inputs.get("sources", "") or "")
         # The table of contents, built here from the blob the run is handed rather than by each
         # caller, so the API, the CLI and a Horizon ask cannot disagree about it (invariant 20).
         if "source_index" in self.signature and "source_index" not in inputs:
@@ -657,7 +736,18 @@ class GroundedTask(RLMTask):
         # hold the placeholder (see `_SCRIPT_NEEDLES`). `None` for any language that does not pin a
         # Chinese script, which is what makes the check inert for every other run.
         self._script = script_family(inputs.get("output_language"))
-        return await super().arun(**inputs)
+        try:
+            guard = _ExtractGuard(self.output_field, self.output_model)
+            callbacks = list(dspy.settings.get("callbacks") or [])
+            with dspy.context(callbacks=[*callbacks, guard]):
+                result = await super().arun(**inputs)
+            return traced_result(result, artifact=self.output_field, broken=guard.broken)
+        except Exception as exc:
+            if isinstance(exc, IncompleteOutput) or not model_format_error(exc):
+                raise
+            raise IncompleteOutput() from None
+        finally:
+            self._matches = None
 
 
 CITATION_RULES = """\
@@ -682,6 +772,8 @@ A `[[SRC:...]]` marker belongs in a `Citation` and NOWHERE ELSE. Never write one
 prose: it is a coordinate for the interface, and a reader sees it as a template that failed to
 render. Cite by filling in a `Citation`; write the sentence as a sentence.
 
+Use a contiguous slice from the cited block for each quote. Preserve qualifications, negations,
+numbers and units. Distinguish plans from results and possibilities from established observations.
 A `Citation`'s `quote` is copied VERBATIM from the block — never translated, paraphrased,
 summarised, re-punctuated, or tidied. It is the reader's way of checking your prose against the
 source's own words, and it stops being that the moment you rewrite it.

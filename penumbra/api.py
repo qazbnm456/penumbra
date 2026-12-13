@@ -140,7 +140,7 @@ from . import (
 )
 from . import traces as trace_files
 from .audio import GeneratePodcastScript
-from .citations import locate_answer_spans, strip_markers, verify_citations
+from .citations import display_citations, display_prose, locate_answer_spans, verify_citations
 from .config import (
     PenumbraConfig,
     auto_distil_enabled,
@@ -693,11 +693,24 @@ def _load_orbit_or_404(orbit_id: str) -> Orbit:
     return orbit
 
 
+def _generated(model, value):
+    """Validate new worker results before persistence, including regeneration and extraction."""
+    from .model_json import parse
+    from .quality import IncompleteOutput, check_result
+
+    try:
+        return check_result(model.model_validate(parse(value) if isinstance(value, str) else value))
+    except (ValueError, RecursionError):
+        raise HTTPException(502, str(IncompleteOutput())) from None
+
+
 class CitationResponse(BaseModel):
     source_id: str
     locator: str
     quote: str
     verified: bool
+    quote_match: bool | None = None
+    claim_review: str | None = None
     reason: str | None = None
     #: The stretch of the accompanying prose this citation supports, already confirmed to occur in
     #: it verbatim (`citations.locate_answer_spans`). `None` when the model gave none or gave one
@@ -711,7 +724,7 @@ def _prose(text: str) -> str:
     (`citations.strip_markers`) and fixed habits tidied (`prose.polish`). Every site that emits an
     artifact's text uses this AND passes the same value to `_citation_responses`, so the string on
     screen and the string the spans were located in are the same one."""
-    return polish(strip_markers(text or ""))
+    return display_prose(text)
 
 
 def _fallback_name(sources) -> str:
@@ -739,18 +752,20 @@ def _citation_responses(citations: list[Citation], corpus, prose: str) -> list[C
     promising the opposite, found by an independent audit. An empty `prose` now simply locates
     nothing, which is the honest answer for an artifact with no text.
     """
-    # The span gets the same polish the prose got, or a tidied sentence would no longer contain it.
-    polished = [
-        c.model_copy(update={"answer_span": polish(strip_markers(c.answer_span))}) if c.answer_span else c
-        for c in citations
-    ]
-    located = locate_answer_spans(polished, prose)
+    from .claims import review_scope
+
+    located = display_citations(citations, prose)
     return [
         CitationResponse(
             source_id=v.citation.source_id,
             locator=v.citation.locator,
             quote=v.citation.quote,
             verified=v.verified,
+            quote_match=v.quote_match,
+            claim_review=(
+                (review_scope(v.citation.quote, prose) or v.claim_review)
+                if v.quote_match else None
+            ),
             reason=v.reason,
             answer_span=v.citation.answer_span,
         )
@@ -2285,7 +2300,7 @@ async def ask(orbit_id: str, body: AskRequest, request: Request) -> AskResponse:
         # the same thing, and the server already re-checks `regenerate` inside the lock.
         fresh=body.regenerate or body.fresh,
     )
-    answer = Answer.model_validate(result)
+    answer = _generated(Answer, result)
 
     # The turn is appended to an orbit re-loaded fresh AFTER the run, never to the snapshot this
     # handler loaded before it: an RLM run takes up to `run_timeout_seconds`, and writing back a
@@ -2506,10 +2521,14 @@ async def generate_overview(
     if isinstance(summary, BaseException):
         raise summary  # no overview without a summary — surface the real error
 
-    parsed = Summary.model_validate(summary)
+    parsed = _generated(Summary, summary)
     questions: list[str] = []
     if not isinstance(faq, BaseException):
-        questions = [item.question for item in FAQ.model_validate(faq).items][:3]
+        try:
+            questions = [item.question for item in _generated(FAQ, faq).items][:3]
+        except HTTPException:
+            # A broken optional FAQ should not throw away a good summary.
+            pass
 
     overview = Overview(
         text=parsed.text,
@@ -2553,7 +2572,7 @@ async def guide(
         run_id,
         fresh=body.fresh,
     )
-    parsed = output_model.model_validate(result)
+    parsed = _generated(output_model, result)
 
     if kind in ("summary", "insight"):
         return {
@@ -2681,7 +2700,7 @@ async def audio(
             # runaway CHAT turn bounded at the value it always had.
             timeout=config.run_timeout_seconds * PODCAST_TIMEOUT_FACTOR[body.length],
         )
-        script = PodcastScript.model_validate(result)
+        script = _generated(PodcastScript, result)
 
         utterances = [
             AudioUtteranceResponse(
@@ -5758,7 +5777,7 @@ async def ask_horizon(body: HorizonAskRequest, request: Request) -> dict:
         run_id,
         fresh=body.fresh,
     )
-    answer = Answer.model_validate(result)
+    answer = _generated(Answer, result)
     record = await asyncio.to_thread(
         lambda: asks.add_ask(
             scope_kind=body.scope.kind, scope_value=body.scope.value,
@@ -5776,7 +5795,7 @@ async def list_horizon_asks(limit: int = Query(50, ge=1, le=200), offset: int = 
     records = await asyncio.to_thread(asks.list_asks, limit=limit, offset=offset)
     return {
         "asks": [
-            {"id": r.id, "created_at": r.created_at, "question": r.question,
+            {"id": r.id, "created_at": r.created_at, "question": r.question, "run_id": r.run_id,
              "scope": _stored_scope(r.scope_kind, r.scope_value, r.scope_orbit),
              "count": len(r.sources)}
             for r in records

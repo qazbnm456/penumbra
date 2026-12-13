@@ -18,6 +18,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .model_json import parse
+
 _log = logging.getLogger(__name__)
 
 
@@ -112,18 +114,22 @@ async def wait_result(run: Run, *, timeout: float | None = None) -> dict:
         tail = stderr.decode("utf-8", errors="replace").strip()[-4000:]
         if tail:
             _log.info("worker %s stderr:\n%s", run.run_id, tail)
-    text = stdout.decode("utf-8", errors="replace")
-    lines = [line for line in text.strip().splitlines() if line]
+    lines = stdout.strip().splitlines()
     if not lines:
         raise RunError(
             f"worker for run {run.run_id!r} produced no output (exit {run.process.returncode}); "
             f"stderr: {stderr.decode('utf-8', errors='replace')[:2000]}"
         )
     try:
-        payload = json.loads(lines[-1])
-    except json.JSONDecodeError as exc:
+        payload = parse(lines[-1].decode("utf-8"))
+    except (ValueError, RecursionError) as exc:
         raise RunError(f"worker output for run {run.run_id!r} was not valid JSON: {exc}") from exc
 
+    if not isinstance(payload, dict) or type(payload.get("ok")) is not bool:
+        raise RunError("Incomplete worker response. Retry the request.")
+    # A language guess can explicitly return None. Only an absent field breaks the envelope.
+    if payload["ok"] and "result" not in payload:
+        raise RunError("Incomplete worker response. Retry the request.")
     if not payload.get("ok"):
         raise RunError(payload.get("error") or f"worker for run {run.run_id!r} failed with no error message")
     return payload["result"]
