@@ -118,3 +118,26 @@ def test_every_indexed_invariant_has_the_file_it_points_at():
     on_disk = {p.name for p in (ROOT / "docs" / "invariants").glob("*.md")} - {"README.md"}
     orphans = sorted(on_disk - linked)
     assert not orphans, f"docs/invariants files no entry in the index points at: {orphans}"
+
+
+def test_published_guide_links_resolve():
+    """Walk the published guides, leaving unrelated local drafts under docs/ alone."""
+    pending = [ROOT / "README.md"]
+    visited = set()
+    while pending:
+        page = pending.pop()
+        if page in visited:
+            continue
+        visited.add(page)
+        for link in re.findall(r"\]\(([^)]+)\)", page.read_text(encoding="utf-8")):
+            if "://" in link:
+                continue
+            path, _, anchor = link.partition("#")
+            target = (page.parent / path).resolve() if path else page
+            assert target.exists(), f"{page.name} links to missing {link}"
+            if anchor and target.suffix == ".md":
+                headings = re.findall(r"^#+ (.+)$", target.read_text(encoding="utf-8"), re.MULTILINE)
+                slugs = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}
+                assert anchor in slugs, f"{page.name} links to missing section {link}"
+            if target.parent in (ROOT / "docs", ROOT / "desktop") and target.suffix == ".md":
+                pending.append(target)

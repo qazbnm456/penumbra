@@ -12,16 +12,33 @@ It is not a schema-level rejection. Nothing rewrites stored artifacts (invariant
 
 `_marker_offenders` reads `model_fields` from `type(value)`, walks dicts and sets as well as lists, and words its rejection differently depending on where the marker is. Each of these closes a way to fail open: reading `model_fields` from the instance is deprecated in pydantic 2.11 and removed in 3.0, a skipped dict would hide markers, and telling a model to move a coordinate into its `citations` entry when the offender is a citation field is advice it cannot follow. A guard that fails open is worse than none, because the prompt still promises it.
 
+## Why evidence feedback has a limit
+
+The shared validator also checks JSON syntax and incomplete output before
+it looks at markers and coordinates. Once a draft passes those checks,
+the validator can compare quotes with the named blocks and flag missing
+qualifiers, unsupported claims or a span absent from the answer. A PDF line
+break can make a good quote hard to match. The validator therefore returns
+at most two evidence rejections per validator instance. After that it skips
+the evidence check. A subsequent success cannot establish that the model
+fixed the claim.
+
+A rejected draft belongs to the call that asked for validation. The model
+can correct it on a later turn. See the [training guide](../training.md)
+for the reason codes and the separate final output check.
+
 ## The script check for Chinese output
 
-A fourth check, the only one allowed to be wrong, applies when the run's resolved `output_language` names a Chinese variety (`script_family`, from the `arun` argument; matching on the language name is right here, although it was wrong in the prompt, which only sees a placeholder). Every character of the model's own prose is tested against the other script's inventory.
+When the resolved `output_language` specifies a Chinese writing system,
+`script_family` selects the check for the model's prose. The validator
+receives the actual language from `arun`. The prompt only sees a placeholder.
 
 - The membership test is Big5 encodability, not `zhconv`'s `SIMPONLY` set, which contains `干`, `台`, `群` and `里`, ordinary Traditional characters this project's orbits use correctly (`干預`, `一台`, `里程碑`). Big5 answers the question that matters: does the glyph exist in the Traditional inventory at all. `zhconv` still supplies the suggestion and limits the set to known Simplified forms, so a rare Traditional character outside Big5 is not flagged.
 - The 131 characters Big5 lets through are enumerated: 52 are listed as shared in `_BIG5_SHARED` and the other 79 are flagged anyway. `test_the_big5_letthrough_is_fully_classified` asserts the two halves cover the let-through exactly, so a `zhconv` upgrade fails the build instead of quietly adding an unread character. A character counts as shared only where it has a live Traditional use the phrase table does not already protect. Proper nouns keep a character shared even where the Simplified form is commoner (`范` in 范仲淹, `余`, `涌` in 東涌, `涂`, `朴`, `杰`, `岳`, `郁`), because invariant 39 forbids changing a name and a model told `范 -> 範` would write `範仲淹`. A sibling project ranks these the other way because its corpora are technical; both choices are defensible.
 - The suggestion is computed in context, because a character table cannot answer it: `历` is `歷` in `历史` but `曆` in `日历`, and `发` is `發` in `发现` but `髮` in `头发`. The whole string is converted with the phrase-aware `zh-hant` mapping, and each offender takes the character at its own position, falling back to the table if the conversion changes the length.
 - The suggestion follows Taiwan's standard where the phrase-aware pass made no choice of its own, never over one; otherwise `日历` would lose `曆` again. `zh-hant` maps `为` to `爲` where Taiwan writes `為`, and likewise `众`, `启`, `账` and `伪`. Each is mapped through `zh-tw` from the source character, and only character by character, because `zh-tw` also rewrites vocabulary (`鼠标` to `滑鼠`) and would misalign the positions.
 - Precision is bought, not free. `_actionable` drops any offender whose suggested fix is the character it already has, which is what happens wherever the phrase-aware pass confirms the character is right in that word; without it the check rejected `拮据` with `据 -> 据`. It does not replace the shared list, because it rescues only four of 27 ordinary Traditional words. A missed character is one wrong glyph on screen; a false rejection is one the model cannot satisfy.
-- It rejects at most three times per run (`_SCRIPT_REPORT_LIMIT`), and the bound is the design. Every other check rejects something wrong, while a Simplified character is cosmetic, and the detector cannot tell it from a Japanese character quoted inline (`学`, `会`, `国` and `峡` are also Japanese forms). A limit of one meant a model that fixed its text and validated again was told "success" whether or not it had fixed anything; three allows a fix, a check and one more fix, at a worst case of three turns out of 25. `quote` is exempt, as for the marker walk.
+- It rejects at most three times per run (`_SCRIPT_REPORT_LIMIT`), and the bound is the design. The detector cannot reliably distinguish a Simplified character from a Japanese character quoted inline (`学`, `会`, `国` and `峡` are also Japanese forms). A limit of one meant a model that fixed its text and validated again was told "success" whether or not it had fixed anything; three allows a fix, a check and one more fix, at a worst case of three turns out of 25. `quote` is exempt, as for the marker walk.
 - The reverse direction, Simplified output, is not enumerated and still uses the GBK codec. Merging the two branches once left the Simplified direction with no gate at all.
 
 Measured live across three episodes, the check reduced flagged characters, but most flags in the control group were `峡`, which the rejection message allows the model to keep, so the evidence is weaker than the count suggests. The accepted recall loss showed up once: `厘清` survived, because `厘` is valid Big5.

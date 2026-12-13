@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 802" width="1080" height="802" role="img" aria-labelledby="title desc">
+<title id="title">From sources to a podcast</title><desc id="desc">An orbit request crosses from a cancellable worker to host speech synthesis.</desc>
+<rect width="1080" height="802" fill="#edf4fb"/>
+<text x="34" y="55" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="37" fill="#122946">From sources to a podcast</text>
+<text x="34" y="90" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="20" fill="#3f5671">An orbit request crosses from a cancellable worker to host speech synthesis.</text>
+<text x="1045" y="52" text-anchor="end" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="16" fill="#175892">penumbra / DEVELOP</text>
+<rect x="22" y="112" width="1036" height="208" rx="13" fill="#deebfa" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="42" y="147" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#175992">1   Prepare the request on the host</text>
+<rect x="42" y="163" width="308" height="138" rx="13" fill="#ffffff" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="59" y="196" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#122946">Choose a length</text>
+<text x="59" y="224" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#175992">web/app.js</text>
+<text x="59" y="255" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Send the selected length</text>
+<text x="59" y="278" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">and orbit to the API.</text>
+<path d="M356 232h22l-7 -7m7 7l-7 7" fill="none" stroke="#175992" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="386" y="163" width="308" height="138" rx="13" fill="#ffffff" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="403" y="196" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#122946">Read the orbit</text>
+<text x="403" y="224" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#175992">api.py · corpus.py</text>
+<text x="403" y="255" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Assemble source blocks and</text>
+<text x="403" y="278" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">check the corpus size.</text>
+<path d="M700 232h22l-7 -7m7 7l-7 7" fill="none" stroke="#175992" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="730" y="163" width="308" height="138" rx="13" fill="#ffffff" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="747" y="196" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#122946">Check the voices</text>
+<text x="747" y="224" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#175992">api.py · tts.py</text>
+<text x="747" y="255" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Resolve the language and</text>
+<text x="747" y="278" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">validate the provider inputs.</text>
+<rect x="22" y="336" width="1036" height="208" rx="13" fill="#dff2ec" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="42" y="371" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#086951">2   Generate the script in a worker</text>
+<rect x="42" y="387" width="308" height="138" rx="13" fill="#ffffff" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="59" y="420" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#122946">Launch the task</text>
+<text x="59" y="448" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#086951">runner.py · worker.py</text>
+<text x="59" y="479" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Start a process group for the</text>
+<text x="59" y="502" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">script and its sandbox.</text>
+<path d="M356 456h22l-7 -7m7 7l-7 7" fill="none" stroke="#086951" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="386" y="387" width="308" height="138" rx="13" fill="#ffffff" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="403" y="420" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#122946">Write the dialogue</text>
+<text x="403" y="448" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#086951">audio.py</text>
+<text x="403" y="479" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Draft the two hosts’ lines</text>
+<text x="403" y="502" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">with source citations.</text>
+<path d="M700 456h22l-7 -7m7 7l-7 7" fill="none" stroke="#086951" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="730" y="387" width="308" height="138" rx="13" fill="#ffffff" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="747" y="420" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#122946">Check the script</text>
+<text x="747" y="448" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#086951">quality.py</text>
+<text x="747" y="479" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Reject incomplete output.</text>
+<text x="747" y="502" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Return the accepted script.</text>
+<rect x="22" y="560" width="1036" height="208" rx="13" fill="#fcf0df" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="42" y="595" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#8c4b0b">3   Synthesize a nonempty script on the host</text>
+<rect x="42" y="611" width="308" height="138" rx="13" fill="#ffffff" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="59" y="644" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#122946">Read each line</text>
+<text x="59" y="672" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#8c4b0b">tts.py</text>
+<text x="59" y="703" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Use the chosen voices and</text>
+<text x="59" y="726" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">collect timing information.</text>
+<path d="M356 680h22l-7 -7m7 7l-7 7" fill="none" stroke="#8c4b0b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="386" y="611" width="308" height="138" rx="13" fill="#ffffff" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="403" y="644" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#122946">Save the episode</text>
+<text x="403" y="672" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#8c4b0b">api.py · orbit.py</text>
+<text x="403" y="703" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Store the latest recording</text>
+<text x="403" y="726" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">and transcript for the orbit.</text>
+<path d="M700 680h22l-7 -7m7 7l-7 7" fill="none" stroke="#8c4b0b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="730" y="611" width="308" height="138" rx="13" fill="#ffffff" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="747" y="644" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#122946">Play or download</text>
+<text x="747" y="672" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#8c4b0b">web/app.js</text>
+<text x="747" y="703" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Fetch the saved audio and</text>
+<text x="747" y="726" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">follow the timed transcript.</text>
+</svg>
