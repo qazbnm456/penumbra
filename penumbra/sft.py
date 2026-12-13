@@ -113,13 +113,22 @@ def _run_reason(events):
         return "unknown"
     if len(checks) != 2 or not _complete_checks(events, checks):
         return "incomplete_check"
-    # Fail closed if validator tools were recorded without their corresponding feedback.
+    # Native SUBMIT refusals share the actor and kind but cannot cover a missing validate_* verdict.
     if failures > sum(c["actor"] == "validator" and c["kind"] == "validation_feedback"
+                      and not c["reason"].startswith("submit_")
                       for c in facts["corrections"]):
         return "validator_feedback"
     identities = {(e["payload"].get("attempt"), e["payload"].get("call_key"))
                   for e in events if e["type"] in ("main_step", "extract")}
     attempts = {attempt for attempt, _ in identities}
+    # The kit brackets each attempt. A failed retry can leave its own pair open.
+    submit_checks = [c for c in facts["checks"] if c.get("actor") == "validator"
+                     and c.get("scope") == "attempt" and c.get("detail", {}).get("checker") == "submit"]
+    if submit_checks:
+        for attempt in attempts:
+            pair = [c.get("completed") for c in submit_checks if c.get("attempt") == attempt]
+            if pair != [False, True]:
+                return "incomplete_check"
     for correction in facts["corrections"]:
         # The kit groups an unmatched turn under "attempt". Only a real sibling may
         # be ignored there. Earlier attempts need not have any exported calls.
