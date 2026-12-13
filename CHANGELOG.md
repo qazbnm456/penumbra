@@ -181,6 +181,8 @@ Each entry states what the product does now and why. The reasoning behind each r
 
 #### Training data
 
+- Grounded tasks record the start and end of each validator call, extract inspection and final output check. The SFT filter rejects interrupted checks and missing cleanup stages in new traces. Earlier traces retain their original selection rules. See [check coverage](docs/training.md#check-coverage-before-selecting-targets).
+
 - The 2.2.1 reader keeps action targets when only outer whitespace differs. It reports removed fences and extracted blocks separately and excludes both. Re-export datasets made with 2.2.0 from their original traces to recover eligible targets.
 
 - Grounded runs record whether final cleanup or display would change the model's artifact. The offline `python -m penumbra.sft` command selects verified original targets, reports exclusion counts, and accepts manual run and turn exclusions. Validator feedback excludes the call that triggered it. Subsequent self-corrections remain eligible. The reader still accepts completed legacy Penumbra checks. Older unmarked runs stay out. Raw traces and planner measurements keep their original history.

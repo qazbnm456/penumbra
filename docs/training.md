@@ -67,11 +67,42 @@ and artifact scope. Interpret a reason together with its actor and kind.
 | `display_normalization` | `display_polish` | The display would tidy the prose. |
 | `display_normalization` | `display_span` | The display would adjust citation spans. |
 
-Only `follow_ups` has `applied=True` in this table. The application records
-one pair of check events for the whole successful output pass. A rejected
-final result leaves the check open. Individual validator calls and cleanup
-steps have no separate check pairs. Consumers that require proof of each
-check cannot infer it from a clean artifact or a kit version.
+Only `follow_ups` has `applied=True` in this table.
+
+## Check coverage before selecting targets
+
+Read `correction_check` events separately from `correction` events. A check
+starts with `completed=False` and ends with `completed=True`. Both events
+use `actor=application`. A completed check can reject a draft. Only a
+`correction` with `actor=validator` signals that rejection.
+
+| Scope | Identity | What to expect |
+| --- | --- | --- |
+| Turn | `attempt`, `call_key` and `detail.checker` | A pair for each call to a `validate_*` tool, including successful calls. |
+| Turn | Same fields with `detail.checker=extract_guard` | A pair each time the guard inspects raw extract output. Nested adapter callbacks can inspect it more than once. |
+| Artifact | `artifact=penumbra.grounded_output` | The outer pair has `detail.version=2` and `detail.output` names the task output, such as `answer`. |
+| Artifact | `artifact` and `detail.checker` | The inner pairs cover `incomplete`, `follow_ups` for answers only, then `display_markers`, `display_polish` and `display_span`. |
+
+The version belongs to Penumbra's output check. The harness trace format
+stays the same. Compare `detail.extract_checks` on the outer pair with the
+number of completed guard inspections. A missing pair makes coverage
+incomplete even when all remaining checks have both events.
+
+Each display check covers the entire artifact, even for
+a long podcast. Follow-up checks use `artifact=answer.follow_ups`.
+
+For example, a planner may validate a draft twice in `action:0`. Expect
+two pairs with the same call identity. If the first draft fails, discard
+`action:0` as a target even if the second draft passes. A later `action:1`
+can still qualify. Never assign feedback to the next step by position.
+
+An interrupted check lacks its closing event. A final rejection closes
+the `incomplete` check and leaves the outer pass open. The Penumbra filter
+rejects incomplete coverage, including a validator tool call with no check
+pair. It still accepts older complete aggregate checks under their original
+rules. For datasets requiring individual checks, require version 2 of the
+outer check and verify the inner pairs. Older traces cannot prove this
+coverage.
 
 ## Which turns qualify
 

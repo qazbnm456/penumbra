@@ -88,6 +88,13 @@ def test_real_planner_corrects_bad_quote_and_malformed_json(tmp_path):
 
     events = load_events(path)
     assert [e["payload"]["ok"] for e in events if e["type"] == "tool_call"] == [False, False, True]
+    checks = [e["payload"] for e in events if e["type"] == "correction_check"
+              and e["payload"]["scope"] == "turn"]
+    assert [(c["call_key"], c["completed"]) for c in checks] == [
+        (f"action:{i}", done) for i in range(3) for done in (False, True)
+    ]
+    assert all(c["actor"] == "application" and c["detail"] == {"checker": "validate_answer"}
+               for c in checks)
     runs = group_by_run(events)
     rows = export_sft_turns(runs, render="adapter")
     assert [[c["reason"] for c in r["provenance"]["turn"]] for r in rows] == [

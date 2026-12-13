@@ -23,6 +23,67 @@ from .schema import FAQ, Answer, KeyInsight, PodcastScript, Summary, Timeline
 _MODELS = (Answer, FAQ, KeyInsight, PodcastScript, Summary, Timeline)
 
 
+def _complete_checks(events, checks):
+    """Require the coverage promised by this writer. Older 2.2 traces only marked the full pass."""
+    start, end = checks
+    if start.get("completed") is not False or end.get("completed") is not True:
+        return False
+    detail = start.get("detail", {})
+    if detail != end.get("detail", {}):
+        return False
+    if not detail:
+        return not any(
+            e["type"] == "correction_check" and e["payload"].get("detail", {}).get("checker") == "incomplete"
+            for e in events
+        )
+    output = detail.get("output")
+    if detail.get("version") != 2 or not isinstance(output, str) or not output:
+        return False
+
+    required = [("incomplete", output)]
+    if output == "answer":
+        required.append(("follow_ups", "answer.follow_ups"))
+    required.extend((name, output) for name in ("display_markers", "display_polish", "display_span"))
+    expected = [(name, field, done) for name, field in required for done in (False, True)]
+    stages = []
+    pending = set()
+    completed = Counter()
+    inspections = detail.get("extract_checks")
+    if type(inspections) is not int or inspections < 0:
+        return False
+    expected_calls = Counter(extract_guard=inspections)
+    in_output = False
+    for event in events:
+        payload = event["payload"]
+        if event["type"] == "tool_call" and str(payload.get("tool", "")).startswith("validate_"):
+            expected_calls[payload["tool"]] += 1
+        if event["type"] != "correction_check" or payload.get("actor") != "application":
+            continue
+        field = payload.get("artifact")
+        done = payload.get("completed")
+        if field == OUTPUT_CHECK:
+            in_output = not done
+            continue
+        name = payload.get("detail", {}).get("checker")
+        if not isinstance(name, str):
+            continue
+        if not isinstance(done, bool):
+            return False
+        if name.startswith("validate_") or name == "extract_guard":
+            # A planner can invoke the same validator several times in one cell.
+            key = (payload.get("attempt"), payload.get("call_key"), name)
+            if payload.get("scope") != "turn" or None in key or done != (key in pending):
+                return False
+            if done:
+                pending.remove(key)
+                completed[name] += 1
+            else:
+                pending.add(key)
+        elif in_output and payload.get("scope") == "artifact":
+            stages.append((name, field, done))
+    return not pending and completed == expected_calls and stages == expected
+
+
 def _run_reason(events):
     types = [e["type"] for e in events]
     if (not events or types[0] != "run_start" or types[-1] != "run_end"
@@ -45,12 +106,12 @@ def _run_reason(events):
             return "artifact_changed"
         return "validator_feedback" if failures else None
 
-    checks = [c.get("completed") for c in facts["checks"]
+    checks = [c for c in facts["checks"]
               if c.get("actor") == "application" and c.get("scope") == "artifact"
               and c.get("artifact") == OUTPUT_CHECK]
     if events[0]["payload"].get("provenance") != 1 or not checks:
         return "unknown"
-    if len(checks) != 2 or checks[0] is not False or checks[1] is not True:
+    if len(checks) != 2 or not _complete_checks(events, checks):
         return "incomplete_check"
     # Fail closed if validator tools were recorded without their corresponding feedback.
     if failures > sum(c["actor"] == "validator" and c["kind"] == "validation_feedback"

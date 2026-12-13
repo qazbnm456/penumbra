@@ -35,6 +35,7 @@ from .quality import (
     IncompleteOutput,
     QuoteChecker,
     check_result,
+    correction_check,
     evidence_issue,
     incomplete,
     model_format_error,
@@ -452,6 +453,10 @@ def make_grounded_validator(
         """Check a draft JSON string from code: the output schema, and that no `[[SRC:...]]`
         marker appears in your own prose. Read what it returns, then on a LATER turn pass the
         same value to SUBMIT from code. Never reply with the JSON itself."""
+        with correction_check(validate.__name__):
+            return evaluate(data_json_str)
+
+    def evaluate(data_json_str: str) -> str:
         started = time.perf_counter()
         reason, verdict = _validate(data_json_str)
         if reason:
@@ -648,13 +653,14 @@ class _ExtractGuard(BaseCallback):
     """DSPy may repair an unterminated string before any Pydantic validator sees it.
 
     Watch only the final extract signature. An action can fail to parse and recover on the
-    next turn. Nested adapter callbacks see the same parse, so keep a flag, never a count
-    or a copy of the completion. A new planner attempt supersedes the previous extraction.
+    next turn. Nested callbacks see the same parse. Count each inspection for coverage and keep only the
+    latest verdict, never a copy of the completion. A new planner attempt supersedes the previous extraction.
     """
 
     def __init__(self, field: str, model):
         self.model = model
         self.field = field
+        self.inspections = 0
         self.broken = False
 
     def on_adapter_parse_start(self, call_id, instance, inputs):
@@ -670,13 +676,15 @@ class _ExtractGuard(BaseCallback):
             return
         if not isinstance(raw, str) or not isinstance(instance, dspy.ChatAdapter):
             return
-        try:
-            payload = parse_extract(raw, self.field, chat=not isinstance(instance, dspy.JSONAdapter))
-            check_result(self.model.model_validate(payload))
-        except (KeyError, TypeError, ValueError, RecursionError):
-            self.broken = True
-        else:
-            self.broken = False
+        self.inspections += 1
+        with correction_check("extract_guard"):
+            try:
+                payload = parse_extract(raw, self.field, chat=not isinstance(instance, dspy.JSONAdapter))
+                check_result(self.model.model_validate(payload))
+            except (KeyError, TypeError, ValueError, RecursionError):
+                self.broken = True
+            else:
+                self.broken = False
 
 
 class GroundedTask(RLMTask):
@@ -741,7 +749,8 @@ class GroundedTask(RLMTask):
             callbacks = list(dspy.settings.get("callbacks") or [])
             with dspy.context(callbacks=[*callbacks, guard]):
                 result = await super().arun(**inputs)
-            return traced_result(result, artifact=self.output_field, broken=guard.broken)
+            return traced_result(result, artifact=self.output_field, broken=guard.broken,
+                                 inspections=guard.inspections)
         except Exception as exc:
             if isinstance(exc, IncompleteOutput) or not model_format_error(exc):
                 raise
