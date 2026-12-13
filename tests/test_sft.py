@@ -263,7 +263,8 @@ def test_repeated_validator_calls_share_a_turn_but_have_separate_checks(tmp_path
     ]
     assert [row["call_key"] for row in clean_sft_turns(group_by_run(events))] == ["action:1"]
     # Even if a writer lost a whole pair, its tool event still witnesses the missing check.
-    positions = [i for i, e in enumerate(events) if e["type"] == "correction_check"]
+    positions = [i for i, e in enumerate(events)
+                 if e["type"] == "correction_check" and e["payload"]["scope"] == "turn"]
     for lost in (positions[:1], positions[:2]):
         damaged = [e for i, e in enumerate(events) if i not in lost]
         counts = Counter()
@@ -356,3 +357,60 @@ def test_validator_exception_leaves_check_open(tmp_path):
     facts = run_corrections(load_events(path))
     assert [c["completed"] for c in facts["checks"]] == [False]
     assert not facts["corrections"]
+
+
+@pytest.mark.parametrize("raw,reason", [
+    ("not an object", "submit_not_dict"),
+    ({"other": "missing"}, "submit_missing_fields"),
+    ({"answer": {"text": ["invalid"]}}, "submit_type_error"),
+])
+def test_native_submit_rejection_excludes_only_the_rejected_call(tmp_path, raw, reason):
+    from dspy.primitives.code_interpreter import FinalOutput
+
+    path = tmp_path / "trace.jsonl"
+    run_task(path, {"text": "Red."}, code="SUBMIT(value)", first=FinalOutput(raw))
+    events = load_events(str(path))
+    facts = run_corrections(events)
+    (rejection,) = facts["corrections"]
+    assert rejection["actor"] == "validator" and rejection["kind"] == "validation_feedback"
+    assert rejection["reason"] == reason and rejection["applied"] is False
+    assert rejection["scope"] == "turn" and rejection["call_key"] == "action:0"
+    checks = [c for c in facts["checks"] if c["actor"] == "validator"]
+    assert [c["completed"] for c in checks] == [False, True]
+    assert all(c["scope"] == "attempt" and c["attempt"] == rejection["attempt"]
+               and c["detail"]["checker"] == "submit" for c in checks)
+    (kept,) = clean_sft_turns(group_by_run(events))
+    assert kept["call_key"] == "action:1" and kept["verified"] is True
+    assert not kept["provenance"]["turn"]
+
+
+def test_submit_feedback_cannot_cover_a_missing_draft_rejection(tmp_path):
+    def reject_both(tools, variables):
+        tools["validate_answer"]("{")
+        return {"other": "missing"}
+
+    path = tmp_path / "trace.jsonl"
+    run_task(path, {"text": "Red."}, first=reject_both)
+    events = load_events(str(path))
+    assert [c["reason"] for c in run_corrections(events)["corrections"]] == [
+        "invalid_json", "submit_missing_fields",
+    ]
+    assert [r["call_key"] for r in clean_sft_turns(group_by_run(events))] == ["action:1"]
+    damaged = [e for e in events if e["payload"].get("reason") != "invalid_json"]
+    counts = Counter()
+    assert not list(clean_sft_turns({"test": insert_before_end(damaged)}, counts=counts))
+    assert counts == {"runs/validator_feedback": 1}
+
+
+def test_submit_check_is_scoped_to_the_exported_attempt(tmp_path):
+    path = tmp_path / "trace.jsonl"
+    run_task(path, {"text": "Red."})
+    events = load_events(str(path))
+    start, end = [e for e in events if e["type"] == "correction_check"
+                  and e["payload"]["actor"] == "validator"]
+    previous = dict(start, payload=dict(start["payload"], attempt=4))
+    assert len(list(clean_sft_turns({"test": insert_before_end(events, previous)}))) == 2
+    events.remove(end)
+    counts = Counter()
+    assert not list(clean_sft_turns({"test": insert_before_end(events)}, counts=counts))
+    assert counts == {"runs/incomplete_check": 1}

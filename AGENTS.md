@@ -2,7 +2,7 @@
 
 Penumbra builds on [`rlm-harness`](https://github.com/qazbnm456/rlm-harness). It is a personal knowledge hub whose main surface is a desktop app: you throw anything into the Horizon (text, web pages, PDFs including scanned ones, YouTube captions), see how it connects on a star map and in per-orbit knowledge graphs, ask questions grounded in it with citations you can verify, and take a distilled artifact away. `penumbra serve` and the CLI remain for source installs. See `README.md` for the overview.
 
-`pyproject.toml` requires `rlm-harness>=2.2.1`, and `uv.lock` pins 2.2.1 for `uv run`, CI, the Docker image and the desktop runtime alike. A kit change this project needs lands and is released in the kit first, then the minimum and lock move. To develop against a local checkout, install it editable over the top:
+`pyproject.toml` requires `rlm-harness>=2.3.1`, and `uv.lock` pins 2.3.1 for `uv run`, CI, the Docker image and the desktop runtime alike. A kit change this project needs lands and is released in the kit first, then the minimum and lock move. To develop against a local checkout, install it editable over the top:
 
 ```
 uv pip install -e ../rlm-harness

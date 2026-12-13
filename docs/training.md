@@ -19,7 +19,7 @@ External edits cannot be detected automatically. Retain your exclusions for late
 
 ![Run coverage, correction scope and per-turn selection for current traces.](diagrams/selection.svg)
 
-The six grounded tasks use `rlm-harness` 2.2.1 correction provenance. A pair of
+The six grounded tasks use `rlm-harness` 2.3.1 correction provenance. A pair of
 `correction_check` events marks the start and completion of the application check on
 `penumbra.grounded_output`. A kit version alone cannot establish coverage. A `correction`
 records a stable reason without copying the text. Follow-up cleanup changes the returned
@@ -56,6 +56,17 @@ A successful validation emits a tool result without a correction.
 | `evidence` | The evidence, quote, claim or highlighted span needs review. |
 | `script` | The Chinese characters conflict with the requested writing system. |
 
+DSPy also checks the value passed to `SUBMIT`. The harness records each
+rejection on the calling turn with the same actor and kind as draft feedback.
+Penumbra leaves these events to the harness. A rejected submission cannot
+account for a missing `validate_*` tool rejection.
+
+| SUBMIT reason | Why DSPy refused the value |
+| --- | --- |
+| `submit_not_dict` | The submission was not a dictionary. |
+| `submit_missing_fields` | A required output field was absent. |
+| `submit_type_error` | A value failed to parse as its declared type. |
+
 The [final output check](../penumbra/quality.py) uses `actor=application`
 and artifact scope. Interpret a reason together with its actor and kind.
 
@@ -72,12 +83,14 @@ Only `follow_ups` has `applied=True` in this table.
 ## Check coverage before selecting targets
 
 Read `correction_check` events separately from `correction` events. A check
-starts with `completed=False` and ends with `completed=True`. Both events
-use `actor=application`. A completed check can reject a draft. Only a
-`correction` with `actor=validator` signals that rejection.
+starts with `completed=False` and ends with `completed=True`. Penumbra uses
+`actor=application` for its checks. The harness uses `actor=validator`
+for the attempt's SUBMIT check, even when every submission passes. Look
+for a `correction` event to identify a rejected turn.
 
 | Scope | Identity | What to expect |
 | --- | --- | --- |
+| Attempt | `actor=validator` and `detail.checker=submit` | One pair covers the attempt. A failed attempt can leave its check open without affecting a successful retry. |
 | Turn | `attempt`, `call_key` and `detail.checker` | A pair for each call to a `validate_*` tool, including successful calls. |
 | Turn | Same fields with `detail.checker=extract_guard` | A pair each time the guard inspects raw extract output. Nested adapter callbacks can inspect it more than once. |
 | Artifact | `artifact=penumbra.grounded_output` | The outer pair has `detail.version=2` and `detail.output` names the task output, such as `answer`. |
