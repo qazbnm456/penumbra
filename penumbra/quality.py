@@ -6,6 +6,7 @@ import json
 import re
 import unicodedata
 from collections.abc import Callable
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -195,63 +196,98 @@ class IncompleteOutput(ValueError):
         super().__init__("Incomplete model output. Retry with a shorter request or fewer sources.")
 
 
-def check_result(value):
-    if incomplete(value):
-        raise IncompleteOutput()
-    if isinstance(value, Answer):
-        value = value.model_copy(update={"follow_ups": clean_follow_ups(value.follow_ups)})
-    return value
-
-
 # Identifies our complete artifact pass among other application checks in a shared trace.
 OUTPUT_CHECK = "penumbra.grounded_output"
 
 
-def traced_result(value, *, artifact: str, broken=False):
+@contextmanager
+def correction_check(checker: str, *, artifact: str | None = None):
+    """Only a normal return closes a check. A negative verdict is still a completed check."""
+    from rlm_harness import record_correction_check
+
+    location = {"scope": "turn"} if artifact is None else {"scope": "artifact", "artifact": artifact}
+    detail = {"checker": checker}
+    record_correction_check(actor="application", completed=False, detail=detail, **location)
+    yield
+    record_correction_check(actor="application", completed=True, detail=detail, **location)
+
+
+def check_result(value, *, artifact: str | None = None, broken=False):
+    """Only the final task pass supplies an artifact. API reads and extract probes stay pure."""
+    if artifact:
+        from rlm_harness import record_correction
+
+    with correction_check("incomplete", artifact=artifact) if artifact else nullcontext():
+        rejected = broken or bool(incomplete(value))
+        if rejected and artifact:
+            record_correction(actor="application", kind="output_rejection", reason="incomplete",
+                              applied=False, scope="artifact", artifact=artifact)
+    if rejected:
+        # The rejection completed, but the full pass never reached the remaining checks.
+        raise IncompleteOutput()
+
+    if not isinstance(value, Answer):
+        return value
+    field = f"{artifact}.follow_ups" if artifact else None
+    with correction_check("follow_ups", artifact=field) if field else nullcontext():
+        cleaned = clean_follow_ups(value.follow_ups)
+        checked = value.model_copy(update={"follow_ups": cleaned})
+        if field and cleaned != value.follow_ups:
+            record_correction(actor="application", kind="content_change", reason="follow_ups",
+                              applied=True, scope="artifact", artifact=field)
+    return checked
+
+
+def traced_result(value, *, artifact: str, broken=False, inspections=0):
     """Check after the kit recorded its original result. SUBMIT may reuse any earlier turn."""
-    from rlm_harness import record_correction, record_correction_check
+    from rlm_harness import record_correction_check
     from rlm_harness.trace import current_recorder
 
-    from .citations import display_citations, display_prose, strip_markers
+    if current_recorder() is None:
+        return check_result(value, broken=broken)
 
-    tracing = current_recorder() is not None
-    if tracing:
-        record_correction_check(actor="application", completed=False, scope="artifact", artifact=OUTPUT_CHECK)
-    try:
-        if broken:
-            raise IncompleteOutput()
-        checked = check_result(value)
-    except IncompleteOutput:
-        record_correction(actor="application", kind="output_rejection", reason="incomplete",
-                          applied=False, scope="artifact", artifact=artifact)
-        raise
-    if not tracing:
-        return checked
-    if isinstance(value, Answer) and checked.follow_ups != value.follow_ups:
-        record_correction(actor="application", kind="content_change", reason="follow_ups",
-                          applied=True, scope="artifact", artifact=f"{artifact}.follow_ups")
+    coverage = {
+        "actor": "application", "scope": "artifact", "artifact": OUTPUT_CHECK,
+        "detail": {"version": 2, "output": artifact, "extract_checks": inspections},
+    }
+    record_correction_check(completed=False, **coverage)
+    checked = check_result(value, artifact=artifact, broken=broken)
+    _check_display(checked, artifact)
+    record_correction_check(completed=True, **coverage)
+    return checked
 
-    # A projection predicts a display change. It neither edits the saved text nor proves
-    # the reader opened it. Emit each reason once even for a long podcast.
-    projections = set()
-    for _, item in entries(checked):
-        raw = next(getattr(item, field) for field in ("text", "answer", "description")
-                   if hasattr(item, field))
-        stripped = strip_markers(raw)
-        displayed = display_prose(raw)
-        if stripped != raw:
-            projections.add("display_markers")
-        if displayed != stripped:
-            projections.add("display_polish")
-        if display_citations(item.citations, displayed) != item.citations:
-            projections.add("display_span")
-    for reason in sorted(projections):
+
+def _check_display(value, artifact):
+    """Batch each projection across the artifact, even for a long podcast."""
+    from rlm_harness import record_correction
+
+    from .citations import display_citations, strip_markers
+    from .prose import polish
+
+    def report(reason):
         record_correction(
             actor="application", kind="display_normalization", reason=reason, applied=False,
             scope="artifact", artifact=artifact, detail={"stage": "display_projection", "would_change": True},
         )
-    record_correction_check(actor="application", completed=True, scope="artifact", artifact=OUTPUT_CHECK)
-    return checked
+
+    items = [item for _, item in entries(value)]
+    raw = [next(getattr(item, field) for field in ("text", "answer", "description")
+                if hasattr(item, field)) for item in items]
+    with correction_check("display_markers", artifact=artifact):
+        stripped = [strip_markers(text) for text in raw]
+        if stripped != raw:
+            report("display_markers")
+    with correction_check("display_polish", artifact=artifact):
+        displayed = [polish(text) for text in stripped]
+        if displayed != stripped:
+            report("display_polish")
+    with correction_check("display_span", artifact=artifact):
+        changed = False
+        for item, text in zip(items, displayed):
+            if display_citations(item.citations, text) != item.citations:
+                changed = True
+        if changed:
+            report("display_span")
 
 
 def model_format_error(exc: Exception) -> bool:

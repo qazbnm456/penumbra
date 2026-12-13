@@ -9,13 +9,17 @@ from rlm_harness.dataset import export_sft_turns
 from rlm_harness.testing import ScriptedInterpreter, scripted_lm, submit
 from rlm_harness.trace import TraceRecorder, group_by_run, load_events
 
-from penumbra.quality import IncompleteOutput, traced_result
+from penumbra.quality import OUTPUT_CHECK, IncompleteOutput, traced_result
 from penumbra.schema import FAQ, Answer, KeyInsight, PodcastScript, Summary, Timeline
 from penumbra.sft import clean_sft_turns, main
 from penumbra.task import AnswerQuestion
 
 
-def run_task(path, answer, *, extract=False, wrap=False, code="print(1)"):
+def coverage(facts):
+    return [c["completed"] for c in facts["checks"] if c.get("artifact") == OUTPUT_CHECK]
+
+
+def run_task(path, answer, *, extract=False, wrap=False, code="print(1)", first="1"):
     lm = scripted_lm([
         {"reasoning": "Read", "code": code},
         {"answer": answer} if extract else {"reasoning": "Submit", "code": "SUBMIT(answer=value)"},
@@ -29,7 +33,7 @@ def run_task(path, answer, *, extract=False, wrap=False, code="print(1)"):
         RLMConfig(main_model="x", sub_model="x", max_iterations=1 if extract else 2, observe=False),
         main_lm=lm, sub_lm=lm,
     )
-    task = AnswerQuestion(interpreter=ScriptedInterpreter(["1", submit({"answer": answer})]))
+    task = AnswerQuestion(interpreter=ScriptedInterpreter([first, submit({"answer": answer})]))
     with TraceRecorder(str(path), run_id="test"):
         return task.run(sources="[[SRC:s1|whole]]\nRed.", question="Color?", output_language="English",
                         conversation_history="")
@@ -74,7 +78,7 @@ def test_followups_preserve_original_result_and_exclude_artifact(tmp_path):
     ]
     assert not any(e["type"] == "penumbra_sft" for e in events)
     facts = run_corrections(events)
-    assert facts["known"] and [c["completed"] for c in facts["checks"]] == [False, True]
+    assert facts["known"] and coverage(facts) == [False, True]
     assert facts["corrections"] == [{
         "actor": "application", "kind": "content_change", "reason": "follow_ups", "applied": True,
         "artifact": "answer.follow_ups", "scope": "artifact", "source": "recorded",
@@ -111,7 +115,10 @@ def test_rejected_extract_cannot_be_mistaken_for_success(tmp_path):
         traced_result(Answer(text="Auto-closed"), artifact="answer", broken=True)
     events = load_events(path)
     facts = run_corrections(events)
-    assert [c["completed"] for c in facts["checks"]] == [False]
+    assert coverage(facts) == [False]
+    assert [(c["detail"]["checker"], c["completed"]) for c in facts["checks"][1:]] == [
+        ("incomplete", False), ("incomplete", True),
+    ]
     assert facts["corrections"][0]["kind"] == "output_rejection"
     assert facts["corrections"][0]["applied"] is False
     assert not list(clean_sft_turns(group_by_run(events)))
@@ -166,7 +173,7 @@ def test_new_writer_requires_our_completed_check_even_with_a_legacy_marker(tmp_p
     path = tmp_path / "trace.jsonl"
     run_task(path, {"text": "Red."})
     events = load_events(str(path))
-    start, end = [e for e in events if e["type"] == "correction_check"]
+    start, end = [e for e in events if e["payload"].get("artifact") == OUTPUT_CHECK]
     bare = [e for e in events if e["type"] != "correction_check"]
     marker = {"type": "penumbra_sft", "payload": {"version": 1, "changes": []}}
     unrelated = dict(end, payload=dict(end["payload"], artifact="other"))
@@ -236,3 +243,116 @@ def test_sft_compares_executed_code_but_keeps_original_completion(tmp_path, code
         assert raw[0]["provenance"]["turn"] == []
         assert kept == raw
         assert counts == {"turns/kept": 2}
+
+
+def test_repeated_validator_calls_share_a_turn_but_have_separate_checks(tmp_path):
+    def validate_twice(tools, variables):
+        tools["validate_answer"]("bad")
+        return tools["validate_answer"]('{"text":"No information."}')
+
+    path = tmp_path / "trace.jsonl"
+    run_task(path, {"text": "No information."}, first=validate_twice)
+    events = load_events(str(path))
+    facts = run_corrections(events)
+    checks = [c for c in facts["checks"] if c["scope"] == "turn"]
+    assert [c["completed"] for c in checks] == [False, True, False, True]
+    assert all(c["actor"] == "application" and c["detail"] == {"checker": "validate_answer"}
+               and c["call_key"] == "action:0" and c["attempt"] == 0 for c in checks)
+    assert [(c["actor"], c["call_key"], c["reason"]) for c in facts["corrections"]] == [
+        ("validator", "action:0", "invalid_json"),
+    ]
+    assert [row["call_key"] for row in clean_sft_turns(group_by_run(events))] == ["action:1"]
+    # Even if a writer lost a whole pair, its tool event still witnesses the missing check.
+    positions = [i for i, e in enumerate(events) if e["type"] == "correction_check"]
+    for lost in (positions[:1], positions[:2]):
+        damaged = [e for i, e in enumerate(events) if i not in lost]
+        counts = Counter()
+        renumbered = [dict(e, step_id=i) for i, e in enumerate(damaged)]
+        assert not list(clean_sft_turns({"test": renumbered}, counts=counts))
+        assert counts == {"runs/incomplete_check": 1}
+
+
+def test_output_check_stages_and_older_aggregate_only_trace(tmp_path):
+    path = tmp_path / "trace.jsonl"
+    run_task(path, {"text": "Red."}, extract=True)
+    events = load_events(str(path))
+    checks = run_corrections(events)["checks"]
+    stages = [c for c in checks if c["scope"] == "artifact" and c["artifact"] != OUTPUT_CHECK]
+    assert [(c["detail"]["checker"], c["completed"]) for c in stages] == [
+        (name, done) for name in ("incomplete", "follow_ups", "display_markers", "display_polish",
+                                  "display_span") for done in (False, True)
+    ]
+    guards = [c for c in checks if c["scope"] == "turn"]
+    assert guards and all(c["call_key"] == "extract:0" and c["detail"]["checker"] == "extract_guard"
+                          for c in guards)
+    assert checks[-1]["detail"]["extract_checks"] == len(guards) // 2
+    missing = [e for e in events if e["type"] != "correction_check" or e["payload"]["scope"] != "turn"]
+    assert not list(clean_sft_turns({"test": [dict(e, step_id=i) for i, e in enumerate(missing)]}))
+    bare = [e for e in events
+            if e["type"] != "correction_check" or e["payload"].get("artifact") == OUTPUT_CHECK]
+    bare = [dict(e, step_id=i) for i, e in enumerate(bare)]
+    assert not list(clean_sft_turns({"test": bare}))
+    for e in bare:
+        if e["type"] == "correction_check":
+            e["payload"].pop("detail")
+    assert len(list(clean_sft_turns({"test": bare}))) == 2
+
+
+def test_interrupted_projection_is_not_a_clean_pass(tmp_path, monkeypatch):
+    def interrupt(*args):
+        raise RuntimeError("interrupted")
+
+    monkeypatch.setattr("penumbra.citations.display_citations", interrupt)
+    path = str(tmp_path / "trace.jsonl")
+    with TraceRecorder(path, run_id="test"), pytest.raises(RuntimeError, match="interrupted"):
+        traced_result(Answer(text="Red."), artifact="answer")
+    facts = run_corrections(load_events(path))
+    assert coverage(facts) == [False]
+    assert facts["checks"][-1]["detail"] == {"checker": "display_span"}
+    assert facts["checks"][-1]["completed"] is False
+    assert not facts["corrections"]
+
+
+def test_validator_reason_codes_and_success_are_stable(tmp_path):
+    from penumbra.instructions import make_grounded_validator
+    from penumbra.quality import quote_checker
+
+    checker = quote_checker("[[SRC:s1|whole]]\nRed.")
+    validate = make_grounded_validator(
+        Answer, coordinates=lambda: {"s1|whole"}, script=lambda: "hant", matches=lambda: checker,
+    )
+    citation = {"source_id": "s1", "locator": "whole", "quote": "Red."}
+    path = str(tmp_path / "trace.jsonl")
+    with TraceRecorder(path, run_id="test"):
+        validate("{")
+        for draft in [
+            {}, {"text": " "}, {"text": "Red. [[SRC:s1|whole]]"},
+            {"text": "Red.", "citations": [dict(citation, locator="missing")]},
+            {"text": "Red.", "citations": [dict(citation, quote="Blue.")]},
+            {"text": "这个问题", "citations": [citation]},
+            {"text": "Red.", "citations": [citation]},
+        ]:
+            validate(json.dumps(draft))
+    facts = run_corrections(load_events(path))
+    assert [c["reason"] for c in facts["corrections"]] == [
+        "invalid_json", "schema", "incomplete", "citation_marker",
+        "citation_coordinate", "evidence", "script",
+    ]
+    assert all(c["actor"] == "validator" and c["applied"] is False for c in facts["corrections"])
+    assert [c["completed"] for c in facts["checks"]] == [False, True] * 8
+    assert all(c["scope"] == "run" and c["requested_scope"] == "turn" for c in facts["checks"])
+
+
+def test_validator_exception_leaves_check_open(tmp_path):
+    from penumbra.instructions import make_grounded_validator
+
+    def interrupt():
+        raise RuntimeError("interrupted")
+
+    path = str(tmp_path / "trace.jsonl")
+    validate = make_grounded_validator(Answer, coordinates=interrupt)
+    with TraceRecorder(path, run_id="test"), pytest.raises(RuntimeError, match="interrupted"):
+        validate('{"text":"Red."}')
+    facts = run_corrections(load_events(path))
+    assert [c["completed"] for c in facts["checks"]] == [False]
+    assert not facts["corrections"]
