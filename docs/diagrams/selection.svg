@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 578" width="1080" height="578" role="img" aria-labelledby="title desc">
+<title id="title">Which planner turns qualify?</title><desc id="desc">Rebuild the full request before deciding whether to keep its target.</desc>
+<rect width="1080" height="578" fill="#edf4fb"/>
+<text x="34" y="55" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="37" fill="#122946">Which planner turns qualify?</text>
+<text x="34" y="90" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="20" fill="#3f5671">Rebuild the full request before deciding whether to keep its target.</text>
+<text x="1045" y="52" text-anchor="end" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="16" fill="#175892">penumbra / TRAINING</text>
+<rect x="22" y="112" width="1036" height="208" rx="13" fill="#deebfa" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="42" y="147" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#175992">1   Inspect the run</text>
+<rect x="42" y="163" width="308" height="138" rx="13" fill="#ffffff" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="59" y="196" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#122946">Read traces</text>
+<text x="59" y="224" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#175992">run ID</text>
+<text x="59" y="255" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Reject duplicate IDs across</text>
+<text x="59" y="278" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">input files.</text>
+<path d="M356 232h22l-7 -7m7 7l-7 7" fill="none" stroke="#175992" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="386" y="163" width="308" height="138" rx="13" fill="#ffffff" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="403" y="196" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#122946">Check coverage</text>
+<text x="403" y="224" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#175992">correction_check</text>
+<text x="403" y="255" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Confirm that the application</text>
+<text x="403" y="278" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">finished checking the output.</text>
+<path d="M700 232h22l-7 -7m7 7l-7 7" fill="none" stroke="#175992" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="730" y="163" width="308" height="138" rx="13" fill="#ffffff" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="747" y="196" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#122946">Apply exclusions</text>
+<text x="747" y="224" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#175992">run or artifact</text>
+<text x="747" y="255" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Exclude the run for changes</text>
+<text x="747" y="278" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">that can affect shared state.</text>
+<rect x="22" y="336" width="1036" height="208" rx="13" fill="#dff2ec" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="42" y="371" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#086951">2   Inspect each candidate</text>
+<rect x="42" y="387" width="308" height="138" rx="13" fill="#ffffff" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="59" y="420" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#122946">Rebuild history</text>
+<text x="59" y="448" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#086951">render=&quot;adapter&quot;</text>
+<text x="59" y="479" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Keep earlier messages intact</text>
+<text x="59" y="502" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">for request verification.</text>
+<path d="M356 456h22l-7 -7m7 7l-7 7" fill="none" stroke="#086951" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="386" y="387" width="308" height="138" rx="13" fill="#ffffff" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="403" y="420" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#122946">Locate feedback</text>
+<text x="403" y="448" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#086951">attempt + call_key</text>
+<text x="403" y="479" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Drop the affected target.</text>
+<text x="403" y="502" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Check later calls separately.</text>
+<path d="M700 456h22l-7 -7m7 7l-7 7" fill="none" stroke="#086951" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="730" y="387" width="308" height="138" rx="13" fill="#ffffff" stroke="#bfcee3" stroke-width="1.5"/>
+<text x="747" y="420" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#122946">Check the completion</text>
+<text x="747" y="448" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#086951">verified=True</text>
+<text x="747" y="479" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Keep original whitespace.</text>
+<text x="747" y="502" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#3f5671">Reject repaired code fences.</text>
+</svg>

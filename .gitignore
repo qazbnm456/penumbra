@@ -22,17 +22,22 @@ __pycache__/
 # Secrets / local env (only .env.example is tracked)
 .env
 
-# Local research/design notes that fed into AGENTS.md/CHANGELOG.md's durable invariants and
-# decisions — not tracked, per the same reasoning as not publishing raw design-debate transcripts:
-# the resolved "what and why" belongs in AGENTS.md/CHANGELOG.md, not the working notes that
-# produced it.
-#
-# `docs/invariants/` is the ONE exception and IS tracked: it holds the argument behind each
-# indexed invariant, which is durable by definition. Note the shape — `/docs/*` excludes the
-# CONTENTS, where `/docs/` would exclude the directory itself and stop git ever descending into
-# it, which makes the negation below silently dead. Verified in a scratch repo, not assumed.
+# Publish only the guides and invariant arguments. Keep working notes private.
 /docs/*
 !/docs/invariants/
+!/docs/README.md
+!/docs/user-guide.md
+!/docs/configuration.md
+!/docs/cli.md
+!/docs/api.md
+!/docs/architecture.md
+!/docs/training.md
+!/docs/diagrams/
+/docs/diagrams/*
+!/docs/diagrams/*.svg
+!/docs/images/
+/docs/images/*
+!/docs/images/*.png
 
 # macOS
 .DS_Store

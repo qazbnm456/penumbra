@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 578" width="1080" height="578" role="img" aria-labelledby="title desc">
+<title id="title">Where your data goes</title><desc id="desc">Check the services you use before adding sensitive material.</desc>
+<rect width="1080" height="578" fill="#101927"/>
+<text x="34" y="55" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="37" fill="#f1f7ff">Where your data goes</text>
+<text x="34" y="90" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="20" fill="#c1d4e8">Check the services you use before adding sensitive material.</text>
+<text x="1045" y="52" text-anchor="end" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="16" fill="#57e1d6">penumbra / SETUP</text>
+<rect x="22" y="112" width="1036" height="208" rx="13" fill="#142539" stroke="#385470" stroke-width="1.5"/>
+<text x="42" y="147" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#5ae4db">On your computer</text>
+<rect x="42" y="163" width="308" height="138" rx="13" fill="#1b3046" stroke="#385470" stroke-width="1.5"/>
+<text x="59" y="196" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#f1f7ff">Workspace</text>
+<text x="59" y="224" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#5ae4db">Horizon and orbits</text>
+<text x="59" y="255" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#c1d4e8">Captures, conversations and</text>
+<text x="59" y="278" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#c1d4e8">episodes live on disk.</text>
+<rect x="386" y="163" width="308" height="138" rx="13" fill="#1b3046" stroke="#385470" stroke-width="1.5"/>
+<text x="403" y="196" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#f1f7ff">Document processing</text>
+<text x="403" y="224" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#5ae4db">PDF and OCR</text>
+<text x="403" y="255" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#c1d4e8">Penumbra reads pages and</text>
+<text x="403" y="278" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#c1d4e8">recognizes text locally.</text>
+<rect x="730" y="163" width="308" height="138" rx="13" fill="#1b3046" stroke="#385470" stroke-width="1.5"/>
+<text x="747" y="196" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#f1f7ff">Run records</text>
+<text x="747" y="224" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#5ae4db">Traces and exports</text>
+<text x="747" y="255" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#c1d4e8">Both can contain full source</text>
+<text x="747" y="278" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#c1d4e8">text. Keep copies private.</text>
+<rect x="22" y="336" width="1036" height="208" rx="13" fill="#221f37" stroke="#385470" stroke-width="1.5"/>
+<text x="42" y="371" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#d6b5ff">When you use a network service</text>
+<rect x="42" y="387" width="308" height="138" rx="13" fill="#1b3046" stroke="#385470" stroke-width="1.5"/>
+<text x="59" y="420" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#f1f7ff">Web capture</text>
+<text x="59" y="448" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#d6b5ff">Site or caption service</text>
+<text x="59" y="479" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#c1d4e8">The server contacts the site</text>
+<text x="59" y="502" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#c1d4e8">to fetch a link or captions.</text>
+<rect x="386" y="387" width="308" height="138" rx="13" fill="#1b3046" stroke="#385470" stroke-width="1.5"/>
+<text x="403" y="420" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#f1f7ff">Remote model</text>
+<text x="403" y="448" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#d6b5ff">Configured provider</text>
+<text x="403" y="479" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#c1d4e8">Questions and source text</text>
+<text x="403" y="502" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#c1d4e8">can enter model requests.</text>
+<rect x="730" y="387" width="308" height="138" rx="13" fill="#1b3046" stroke="#385470" stroke-width="1.5"/>
+<text x="747" y="420" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="22" fill="#f1f7ff">Default voices</text>
+<text x="747" y="448" text-anchor="start" font-family="Menlo,Consolas,monospace" font-weight="700" font-size="15" fill="#d6b5ff">edge-tts</text>
+<text x="747" y="479" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#c1d4e8">The speech service receives</text>
+<text x="747" y="502" text-anchor="start" font-family="Arial,Helvetica,sans-serif" font-weight="400" font-size="17" fill="#c1d4e8">the podcast script.</text>
+</svg>
