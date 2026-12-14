@@ -30,15 +30,15 @@ The first command uses the real RLM adapter, scripted replies and interpreter, v
 
 ### Controlled offline comparison
 
-Same 16 steps with 4,000 characters per scripted observation, including a final validation and submission in the 16 steps. The input target was 24,000 for budget mode. These token estimates were rerun after the answer-quality instructions changed. The live CSV retains the original results.
+Same 16 steps with 4,000 characters per scripted observation, including a final validation and submission in the 16 steps. The input target was 24,000 for budget mode. These token estimates were rerun with rlm-harness 2.4.0. The live CSV retains the original results.
 
 | Policy | Peak | Cumulative input | Outside adjacent prefix | Calls with changed history |
 | --- | ---: | ---: | ---: | ---: |
-| full | 70,549 | 634,270 | 70,594 | 0 |
-| latest | 48,462 | 487,596 | 110,896 | 7 |
-| budget | 23,965 | 329,130 | 204,172 | 11 |
+| full | 52,549 | 490,270 | 71,224 | 0 |
+| latest | 32,862 | 343,596 | 92,242 | 7 |
+| budget | 23,109 | 314,106 | 193,118 | 10 |
 
-At three steps with 500-character observations, the peak rose from 7,318 to 7,367 with either policy because the planner gained a recall tool. Compare the short and long cases before choosing a policy. Scripted outputs cannot measure whether a model will recover evidence it no longer sees.
+At three steps with 500-character observations, the peak rose from 5,734 to 5,783 with either policy because the planner gained a recall tool. Compare the short and long cases before choosing a policy. Scripted outputs cannot measure whether a model will recover evidence it no longer sees.
 
 ## Public-source workload, 2026-12-13
 

@@ -122,9 +122,10 @@ coverage.
 From `rlm-harness` 2.4.0, the planner sends an input's name, type, length and preview only on
 the current call. Earlier steps are replayed without them and keep their iteration label. Traces
 recorded this way carry `rlm_setup.history_inputs: ["iteration"]`. Older traces lack the key and
-still render as sent. Export a 2.4 trace with `rlm-harness` 2.4.0 or later, because an older
-reader does not know this layout and cannot rebuild its requests. Keep the two layouts in
-separate datasets: the same task sends differently shaped requests under each.
+still render as sent. Export a 2.4 trace with `rlm-harness` 2.4.0 or later. An older reader
+ignores the key and rebuilds the old layout, so most calls come out unverified. Keep the two
+layouts in separate datasets, because the same task sends differently shaped requests under each.
+The filter does not split them for you: run it once per kit version, each with its own output.
 
 ## Which turns qualify
 
