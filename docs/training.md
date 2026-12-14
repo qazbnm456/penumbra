@@ -19,7 +19,7 @@ External edits cannot be detected automatically. Retain your exclusions for late
 
 ![Run coverage, correction scope and per-turn selection for current traces.](diagrams/selection.svg)
 
-The six grounded tasks use `rlm-harness` 2.3.1 correction provenance. A pair of
+The six grounded tasks use the correction provenance of `rlm-harness` 2.3.1 and later. A pair of
 `correction_check` events marks the start and completion of the application check on
 `penumbra.grounded_output`. A kit version alone cannot establish coverage. A `correction`
 records a stable reason without copying the text. Follow-up cleanup changes the returned
@@ -116,6 +116,15 @@ pair. It still accepts older complete aggregate checks under their original
 rules. For datasets requiring individual checks, require version 2 of the
 outer check and verify the inner pairs. Older traces cannot prove this
 coverage.
+
+## Keep the 2.3 and 2.4 request layouts apart
+
+From `rlm-harness` 2.4.0, the planner sends an input's name, type, length and preview only on
+the current call. Earlier steps are replayed without them and keep their iteration label. Traces
+recorded this way carry `rlm_setup.history_inputs: ["iteration"]`. Older traces lack the key and
+still render as sent. Export a 2.4 trace with `rlm-harness` 2.4.0 or later, because an older
+reader does not know this layout and cannot rebuild its requests. Keep the two layouts in
+separate datasets: the same task sends differently shaped requests under each.
 
 ## Which turns qualify
 

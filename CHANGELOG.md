@@ -181,7 +181,9 @@ Each entry states what the product does now and why. The reasoning behind each r
 
 #### Training data
 
-- With `rlm-harness` 2.3.1, a rejected SUBMIT excludes the planner call that made it. The harness records the rejection without running output validators a second time. Later corrected calls remain eligible.
+- Since `rlm-harness` 2.3.1, a rejected SUBMIT excludes the planner call that made it. The harness records the rejection without running output validators a second time. Later corrected calls remain eligible.
+
+- Traces recorded with `rlm-harness` 2.4.0 replay earlier planner steps without their input descriptions and mark that layout with `rlm_setup.history_inputs`. Export them with 2.4.0 or later and keep them apart from 2.3 traces. See [request layouts](docs/training.md#keep-the-23-and-24-request-layouts-apart).
 
 - Grounded tasks record the start and end of each validator call, extract inspection and final output check. The SFT filter rejects interrupted checks and missing cleanup stages in new traces. Earlier traces retain their original selection rules. See [check coverage](docs/training.md#check-coverage-before-selecting-targets).
 
@@ -219,7 +221,7 @@ Each entry states what the product does now and why. The reasoning behind each r
 - `serve` quits on one Ctrl-C or a terminal hangup even with a run in flight, and it kills the run's whole process tree, so no worker keeps billing after the server is gone (invariant 22). Cancellation goes through `runner.kill_tree`, which works on Windows too, where `os.killpg` and SIGHUP do not exist.
 - The package and command are `penumbra`, the API lives at `/orbits` and `/horizon`, every setting is `PN_*`, and an orbit id the interface mints or derives starts with `orbit-`. Prompts the model reads call an orbit a "collection", a word it understands without context. Penumbra grew out of rlm-notebook, a NotebookLM-style notebook with a web server; its data and `RN_*` settings are not carried over.
 - The default podcast provider uses edge-tts 7.4.2 after the previous locked version returned HTTP 403 during synthesis.
-- `rlm-harness` 2.3.1 and DSPy 3.5 ship from the same lockfile to source installs, CI, Docker and the desktop app. The worker uses the kit’s public API. The planner sends a multi-turn request with a `plan` field. Penumbra can still display older traces in Trajectory.
+- `rlm-harness` 2.4.0 and DSPy 3.5 ship from the same lockfile to source installs, CI, Docker and the desktop app. The worker uses the kit’s public API. The planner sends a multi-turn request with a `plan` field. Penumbra can still display older traces in Trajectory. Each planner request describes the inputs once, on the current step, so a long run's requests no longer grow with every earlier step.
 - Model code cannot build sub-agents in the sandbox. `config.setup` disables them so nested runs cannot spend the parent run’s budget outside the Trajectory drawer.
 - An empty model reply fails as unreadable (`AdapterParseError`, reported like any reply the model got wrong) instead of parsing as an empty answer, and a run tried again gets a fresh sandbox rather than the previous attempt's REPL state.
 - A model behind `PN_BASE_URL` uses LiteLLM and Chat Completions, including per-role options such as `extra_body`. The proxy receives the output cap as `max_completion_tokens` and must honor that field. Direct OpenAI and Azure calls default to Chat Completions. An explicit per-role engine or API family takes precedence.

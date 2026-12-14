@@ -34,7 +34,7 @@ classifiers = [
 dependencies = [
     # Use the same kit across source installs, CI, Docker and the desktop runtime.
     # Local relations need memory-vectors, and model token limits use the LiteLLM catalog.
-    "rlm-harness[litellm,memory-vectors]>=2.3.1",
+    "rlm-harness[litellm,memory-vectors]>=2.4.0",
     "dspy>=3.5.0,<3.6",
     # Offline history estimates use the encoding bundled with LiteLLM.
     "tiktoken>=0.7",
