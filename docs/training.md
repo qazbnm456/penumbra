@@ -125,7 +125,13 @@ recorded this way carry `rlm_setup.history_inputs: ["iteration"]`. Older traces 
 still render as sent. Export a 2.4 trace with `rlm-harness` 2.4.0 or later. An older reader
 ignores the key and rebuilds the old layout, so most calls come out unverified. Keep the two
 layouts in separate datasets, because the same task sends differently shaped requests under each.
-The filter does not split them for you: run it once per kit version, each with its own output.
+The filter does not split them for you: run it once per layout, each with its own output.
+
+`rlm-harness` 2.5.0 keeps the 2.4 layout and sends the same requests byte for byte. Its reader
+verifies 2.4 traces on every call, so 2.4 and 2.5 traces belong in the same dataset; export both
+with 2.5.0. A 2.5 trace adds one `turn_output` event after each finished planner step. The kit's
+exports ignore it, and `step_id` still counts every event in the run, so a run passes the
+filter's contiguity check as before.
 
 ## Which turns qualify
 
