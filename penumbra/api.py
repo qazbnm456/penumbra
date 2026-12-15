@@ -2934,8 +2934,15 @@ def _headline(text: str | None) -> str | None:
     return (head + "." if sep else head).strip() or None
 
 
-#: An empty headline keeps the kit's request bookkeeping off the live ticker (`traceLabel`).
-_QUIET_TRACE_EVENTS = frozenset({"api_rounds", "compiled_instructions", "rlm_setup", "extract"})
+#: An empty headline keeps the kit's request bookkeeping off the live ticker (`traceLabel`). Any
+#: other type falls through to its raw name on screen, so a kit event with nothing to say belongs
+#: here. `turn_output` (kit 2.5) also carries the head of a step's output, which the ticker never
+#: shows (invariant 52); `main_step` already reports its size. A validator's `correction` sits beside
+#: the `tool_call` already marked rejected, and a `view_error` is followed by the failed `run_end`.
+_QUIET_TRACE_EVENTS = frozenset({
+    "api_rounds", "compiled_instructions", "rlm_setup", "extract",
+    "correction", "correction_check", "turn_output", "view_error",
+})
 
 
 def _translate_trace_event(event: dict) -> dict:

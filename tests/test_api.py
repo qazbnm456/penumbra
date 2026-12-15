@@ -1364,7 +1364,8 @@ def test_translate_trace_event_carries_a_headline_a_specific_and_a_fact():
 
     # The kit's bookkeeping events (trace/v2) carry no headline, so the UI keeps them off the line
     # instead of showing their internal names.
-    for quiet in ("api_rounds", "compiled_instructions", "rlm_setup", "extract"):
+    for quiet in ("api_rounds", "compiled_instructions", "rlm_setup", "extract", "correction",
+                  "correction_check", "turn_output", "view_error"):
         event = api._translate_trace_event({"type": quiet, "step_id": 3, "payload": {"rounds": []}})
         assert (event["kind"], event["primary"]) == ("other", ""), quiet
 
